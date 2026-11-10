@@ -51,6 +51,9 @@ describe("rejects bad input", () => {
   it("server-only type on client decoder", () => {
     expect(() => decodeClient(encode(SAMPLES.welcome))).toThrow(ProtocolError);
   });
+  it("state array that is not a whole number of rows", () => {
+    expect(() => makeState(1, new Float32Array(5))).toThrow(ProtocolError);
+  });
   it("non-map frame", () => {
     expect(() => decodeAny(new Uint8Array([0x01]))).toThrow(ProtocolError);
   });

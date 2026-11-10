@@ -48,9 +48,14 @@ export function binToF32(b: Uint8Array): Float32Array {
 
 // ---------- encode ----------
 
-export function encode(msg: SheepProtocol): Uint8Array {
+// msgpack types its output as Uint8Array<ArrayBufferLike>, but WebSocket.send and fetch only accept a
+// plain ArrayBuffer. The encoder always allocates one, so this check never copies in practice.
+const isPlainBytes = (b: Uint8Array): b is Uint8Array<ArrayBuffer> => b.buffer instanceof ArrayBuffer;
+
+export function encode(msg: SheepProtocol): Uint8Array<ArrayBuffer> {
   checkLayout(msg);
-  return encoder.encode(msg);
+  const out = encoder.encode(msg);
+  return isPlainBytes(out) ? out : new Uint8Array(out);
 }
 
 // ---------- decode ----------
@@ -100,12 +105,17 @@ function checkLayout(msg: SheepProtocol): void {
 
 // ---------- convenience builders / views ----------
 
+function rows(what: string, a: Float32Array, stride: number): number {
+  if (a.length % stride !== 0) throw new ProtocolError(`${what}: length ${a.length} is not a multiple of ${stride}`);
+  return a.length / stride;
+}
+
 export function makeState(tick: number, sheep: Float32Array): State {
-  return { type: "state", tick, n_sheep: sheep.length / STATE_STRIDE, data: f32ToBin(sheep) };
+  return { type: "state", tick, n_sheep: rows("state", sheep, STATE_STRIDE), data: f32ToBin(sheep) };
 }
 
 export function makeInputs(startTick: number, moves: Float32Array): Inputs {
-  return { type: "inputs", start_tick: startTick, count: moves.length / INPUT_STRIDE, data: f32ToBin(moves) };
+  return { type: "inputs", start_tick: startTick, count: rows("inputs", moves, INPUT_STRIDE), data: f32ToBin(moves) };
 }
 
 /** [n_sheep * 4] flat array, row-major [sheep][x, y, vx, vy]. */
