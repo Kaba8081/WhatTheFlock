@@ -1,8 +1,8 @@
 import { STATE_STRIDE } from "@sheep/protocol";
 import { type Dir, dirOf, nearestDir, unitDir } from "./dir";
 import {
-  ARENA_H, ARENA_W, CRUISE_SPEED, DT, EPS_SPEED, KEEP_COS, MAX_ACCEL, MAX_SPEED, PERCEPTION_RADIUS,
-  SEPARATION_RADIUS, WALL_MARGIN, W_ALIGNMENT, W_COHESION, W_NOISE, W_SEPARATION, W_WALL,
+  ARENA_H, ARENA_W, DT, EPS_SPEED, KEEP_COS, MAX_ACCEL, PERCEPTION_RADIUS, SEPARATION_RADIUS, SPEED,
+  STOP_BELOW, WALL_MARGIN, W_ALIGNMENT, W_COHESION, W_HEADING, W_NOISE, W_SEPARATION, W_WALL,
 } from "./params";
 import type { Rng } from "./rng";
 import type { World } from "./world";
@@ -17,8 +17,8 @@ export interface Intent {
  * One fixed tick. Only + - * / and Math.sqrt are used: they are exactly specified, so the result is
  * identical in every browser and in Node. Sheep are visited in index order for the same reason.
  *
- * Every sheep, the human one included, picks a direction (one of 8) and a wanted speed, then goes
- * through `move`. The human differs only in where that choice comes from.
+ * Every sheep, the human one included, picks a `Dir`: one of 8 directions, or [0, 0] for stop. Then it
+ * goes through `move`, which sets the speed. The human differs only in where the `Dir` comes from.
  */
 export function step(world: World, intent: Intent, rng: Rng): World {
   const { n, humanIdx, sheep } = world;
@@ -39,8 +39,8 @@ export function step(world: World, intent: Intent, rng: Rng): World {
     const noiseX = rng.next() * 2 - 1;
     const noiseY = rng.next() * 2 - 1;
 
-    const [dir, want] = i === humanIdx ? humanChoice(intent) : flockChoice(sheep, n, i, cx, cy, noiseX, noiseY);
-    let [vx, vy] = move(sheep[o + 2], sheep[o + 3], dir, want);
+    const dir = i === humanIdx ? intentDir(intent) : flockDir(sheep, n, i, cx, cy, noiseX, noiseY);
+    let [vx, vy] = move(sheep[o + 2], sheep[o + 3], dir);
 
     let x = sheep[o] + vx * DT;
     let y = sheep[o + 1] + vy * DT;
@@ -57,22 +57,22 @@ export function step(world: World, intent: Intent, rng: Rng): World {
   return { tick: world.tick + 1, n, humanIdx, sheep: next };
 }
 
-/** Held keys give a direction at top speed. No key means brake, keeping the heading. */
-function humanChoice(intent: Intent): [Dir, number] {
+/** Held keys give a direction. No key means stop. */
+export function intentDir(intent: Intent): Dir {
   // Inputs are logged as float32. Quantise them first so a replay from the log is exact.
   const mx = Number.isFinite(intent.mx) ? Math.fround(intent.mx) : 0;
   const my = Number.isFinite(intent.my) ? Math.fround(intent.my) : 0;
-  const dir: Dir = [mx > 0.5 ? 1 : mx < -0.5 ? -1 : 0, my > 0.5 ? 1 : my < -0.5 ? -1 : 0];
-  return [dir, dir[0] !== 0 || dir[1] !== 0 ? MAX_SPEED : 0];
+  return [mx > 0.5 ? 1 : mx < -0.5 ? -1 : 0, my > 0.5 ? 1 : my < -0.5 ? -1 : 0];
 }
 
 /**
- * Boid rules: separation, alignment, cohesion, wall avoidance and noise each add to the velocity
- * the sheep wants. The sum is snapped to one of 8 directions.
+ * Boid rules: heading, separation, alignment, cohesion, wall avoidance and noise each add to a steering
+ * vector. The sum is snapped to one of 8 directions, or to stop when it is weak. Exported so that
+ * apps/datagen can drive the human slot with the exact AI rule. `noiseX` and `noiseY` are in [-1, 1].
  */
-function flockChoice(
+export function flockDir(
   s: Float32Array, n: number, i: number, flockX: number, flockY: number, noiseX: number, noiseY: number,
-): [Dir, number] {
+): Dir {
   const o = i * STATE_STRIDE;
   const px = s[o], py = s[o + 1], vx = s[o + 2], vy = s[o + 3];
 
@@ -98,8 +98,8 @@ function flockChoice(
   // Keep going the way we are going. At rest there is no heading, so the rules decide alone.
   const heading = dirOf(vx, vy);
   const [hx, hy] = unitDir(heading);
-  let wx = hx * CRUISE_SPEED + sepX * W_SEPARATION;
-  let wy = hy * CRUISE_SPEED + sepY * W_SEPARATION;
+  let wx = hx * W_HEADING + sepX * W_SEPARATION;
+  let wy = hy * W_HEADING + sepY * W_SEPARATION;
 
   // Alone: fall back to the whole-flock centroid so no sheep drifts off for good.
   const tx = count > 0 ? ax / count : flockX;
@@ -118,13 +118,13 @@ function flockChoice(
   wx += wall(px, ARENA_W) * W_WALL + noiseX * W_NOISE;
   wy += wall(py, ARENA_H) * W_WALL + noiseY * W_NOISE;
 
-  const want = Math.sqrt(wx * wx + wy * wy);
-  if (want <= EPS_SPEED) return [heading, 0];
+  const pull = Math.sqrt(wx * wx + wy * wy);
+  if (pull <= STOP_BELOW) return [0, 0];
   // Stay on the current direction until the wanted one is clearly elsewhere.
   if (heading[0] !== 0 || heading[1] !== 0) {
-    if (wx * hx + wy * hy >= KEEP_COS * want) return [heading, Math.min(want, MAX_SPEED)];
+    if (wx * hx + wy * hy >= KEEP_COS * pull) return heading;
   }
-  return [nearestDir(wx, wy), Math.min(want, MAX_SPEED)];
+  return nearestDir(wx, wy);
 }
 
 /** Inward push in [-1, 1] when within WALL_MARGIN of either edge of an axis of length `size`. */
@@ -135,16 +135,17 @@ function wall(p: number, size: number): number {
 }
 
 /**
- * The movement limits shared by every sheep. Takes the current velocity, a direction and a wanted
- * speed, returns the velocity for the next tick. Speed changes by at most MAX_ACCEL * DT, and never
- * exceeds MAX_SPEED. The direction switches at once. [0, 0] keeps the current heading.
+ * The one movement rule for every sheep. A direction means "go at SPEED", [0, 0] means "stop". Takes
+ * the current velocity and a `Dir`, returns the velocity for the next tick. Speed changes by at most
+ * MAX_ACCEL * DT. The direction switches at once. While stopping, the sheep keeps its heading.
  */
-function move(vx: number, vy: number, dir: Dir, want: number): [number, number] {
+function move(vx: number, vy: number, dir: Dir): [number, number] {
+  const go = dir[0] !== 0 || dir[1] !== 0;
   const speed = Math.sqrt(vx * vx + vy * vy);
   const maxDelta = MAX_ACCEL * DT;
-  const newSpeed = Math.min(Math.max(Math.min(want, MAX_SPEED), speed - maxDelta), speed + maxDelta);
+  const newSpeed = Math.min(Math.max(go ? SPEED : 0, speed - maxDelta), speed + maxDelta);
   if (newSpeed <= EPS_SPEED) return [0, 0];
 
-  const [ux, uy] = unitDir(dir[0] !== 0 || dir[1] !== 0 ? dir : dirOf(vx, vy));
+  const [ux, uy] = unitDir(go ? dir : dirOf(vx, vy));
   return [ux * newSpeed, uy * newSpeed];
 }
