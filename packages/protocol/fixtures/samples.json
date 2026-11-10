@@ -1,0 +1,21 @@
+{
+  "$comment": "Golden samples. {\"$f32\": [...]} marks a bin field of packed f32le. Each language encodes these into fixtures/<lang>/<name>.msgpack; each test suite decodes the OTHER language's files and compares.",
+  "hello":       { "type": "hello", "protocol_version": 1, "sim_version": 1, "role": "sheep", "room": "ABCD", "client_id": "c-123" },
+  "welcome":     { "type": "welcome", "player_id": "p-1", "role": "guesser", "room": "ABCD" },
+  "error":       { "type": "error", "code": "protocol_mismatch", "message": "client outdated, please reload", "fatal": true },
+  "round_start_sheep":   { "type": "round_start", "match_id": "m-1", "round_no": 0, "seed": 4294967295, "n_sheep": 3, "tick_hz": 20, "max_ticks": 3600, "guesser_mode": "dynamic", "human_idx": 2 },
+  "round_start_guesser": { "type": "round_start", "match_id": "m-1", "round_no": 0, "seed": 4294967295, "n_sheep": 3, "tick_hz": 20, "max_ticks": 3600, "guesser_mode": "dynamic", "human_idx": null },
+  "state": { "type": "state", "tick": 70000, "n_sheep": 3,
+             "data": { "$f32": [1.5, -2.25, 0.5, 0.0,  10.0, 20.0, -0.125, 0.75,  -3.0, 4.5, 1.0, -1.0] } },
+  "inputs": { "type": "inputs", "start_tick": 10, "count": 2, "data": { "$f32": [0.5, -0.5, 1.0, 0.0] } },
+  "guess": { "type": "guess", "tick": 123, "sheep_idx": 2 },
+  "ai_guess": { "type": "ai_guess", "tick": 140, "n_sheep": 3, "probs": { "$f32": [0.125, 0.25, 0.625] }, "final": false },
+  "round_end": { "type": "round_end", "round_no": 0, "end_tick": 200, "reason": "guess", "human_idx": 2, "human_guess": 1, "ai_guess": null },
+  "round_upload": {
+    "type": "round_upload", "protocol_version": 1, "sim_version": 1, "source": "datagen", "bot": "wander",
+    "match_id": "m-1", "round_no": 0, "seed": 42, "n_sheep": 2, "n_ticks": 2, "tick_hz": 20, "human_idx": 1,
+    "states": { "$f32": [0, 0, 1, 0,  5, 5, 0, 1,   0.05, 0, 1, 0,  5, 5.05, 0, 1] },
+    "inputs": { "$f32": [0, 1, 0, 1] },
+    "guesses": [ { "tick": 1, "sheep_idx": 1, "by": "ai" } ]
+  }
+}

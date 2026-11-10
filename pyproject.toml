@@ -1,2 +1,2 @@
 [tool.uv.workspace]
-members = ["apps/server"]
+members = ["apps/server", "packages/protocol/py"]

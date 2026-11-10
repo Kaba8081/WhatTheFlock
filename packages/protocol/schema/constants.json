@@ -1,0 +1,10 @@
+{
+  "$comment": "Shared constants. Source of truth for TS + Python. Run `moon run protocol:codegen` after editing. Bump PROTOCOL_VERSION on ANY schema change.",
+  "PROTOCOL_VERSION": 1,
+  "TICK_HZ": 20,
+  "STATE_FIELDS": ["x", "y", "vx", "vy"],
+  "STATE_STRIDE": 4,
+  "INPUT_FIELDS": ["mx", "my"],
+  "INPUT_STRIDE": 2,
+  "FLOAT_FORMAT": "f32le"
+}

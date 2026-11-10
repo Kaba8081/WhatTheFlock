@@ -1,0 +1,6 @@
+node_modules/
+py/.venv/
+__pycache__/
+.pytest_cache/
+fixtures/py/
+fixtures/ts/

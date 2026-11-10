@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sheep-game/protocol.schema.json",
+  "title": "SheepProtocol",
+  "$comment": "Wire format: each WebSocket binary frame is ONE msgpack map. Fields marked x-layout are msgpack `bin` holding packed little-endian float32 (f32le). Enum/const `type` is the discriminator.",
+
+  "oneOf": [
+    { "$ref": "#/$defs/ClientMessage" },
+    { "$ref": "#/$defs/ServerMessage" },
+    { "$ref": "#/$defs/RoundUpload" }
+  ],
+
+  "$defs": {
+    "Tick":     { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "SheepIdx": { "type": "integer", "minimum": 0, "maximum": 65535 },
+    "F32Bin": {
+      "description": "msgpack bin: packed little-endian float32 values.",
+      "type": "string", "format": "binary", "tsType": "Uint8Array"
+    },
+
+    "Role":        { "type": "string", "enum": ["sheep", "guesser"] },
+    "GuesserMode": { "type": "string", "enum": ["human", "pretrained", "dynamic"] },
+    "EndReason":   { "type": "string", "enum": ["guess", "timeout", "abort"] },
+    "GuessBy":     { "type": "string", "enum": ["human", "ai"] },
+    "ErrorCode": {
+      "type": "string",
+      "enum": ["protocol_mismatch", "sim_mismatch", "bad_message", "room_full", "not_found", "internal"]
+    },
+
+    "Hello": {
+      "description": "Client -> server. MUST be the first frame on every connection.",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "protocol_version", "sim_version", "role", "room", "client_id"],
+      "properties": {
+        "type": { "const": "hello" },
+        "protocol_version": { "type": "integer", "minimum": 1 },
+        "sim_version": { "type": "integer", "minimum": 1 },
+        "role": { "$ref": "#/$defs/Role" },
+        "room": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "client_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+      }
+    },
+
+    "Welcome": {
+      "description": "Server -> client. Handshake accepted.",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "player_id", "role", "room"],
+      "properties": {
+        "type": { "const": "welcome" },
+        "player_id": { "type": "string" },
+        "role": { "$ref": "#/$defs/Role" },
+        "room": { "type": "string" }
+      }
+    },
+
+    "ServerError": {
+      "description": "Server -> client. If fatal, the server closes the socket afterwards.",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "code", "message", "fatal"],
+      "properties": {
+        "type": { "const": "error" },
+        "code": { "$ref": "#/$defs/ErrorCode" },
+        "message": { "type": "string" },
+        "fatal": { "type": "boolean" }
+      }
+    },
+
+    "RoundStart": {
+      "description": "Server -> clients. human_idx is set ONLY in the copy sent to the sheep player; null for guessers.",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "match_id", "round_no", "seed", "n_sheep", "tick_hz", "max_ticks", "guesser_mode", "human_idx"],
+      "properties": {
+        "type": { "const": "round_start" },
+        "match_id": { "type": "string" },
+        "round_no": { "type": "integer", "minimum": 0 },
+        "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "n_sheep": { "type": "integer", "minimum": 2, "maximum": 1024 },
+        "tick_hz": { "type": "integer", "minimum": 1 },
+        "max_ticks": { "$ref": "#/$defs/Tick" },
+        "guesser_mode": { "$ref": "#/$defs/GuesserMode" },
+        "human_idx": { "type": ["integer", "null"], "minimum": 0, "maximum": 65535 }
+      }
+    },
+
+    "State": {
+      "description": "Sheep client -> server every tick; server relays unchanged to guessers. data = f32le[n_sheep * STATE_STRIDE], row-major [sheep][x,y,vx,vy].",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "tick", "n_sheep", "data"],
+      "properties": {
+        "type": { "const": "state" },
+        "tick": { "$ref": "#/$defs/Tick" },
+        "n_sheep": { "type": "integer", "minimum": 2, "maximum": 1024 },
+        "data": { "$ref": "#/$defs/F32Bin", "x-layout": "f32le[n_sheep, STATE_STRIDE]" }
+      }
+    },
+
+    "Inputs": {
+      "description": "Sheep client -> server, batched (e.g. every 10 ticks). Human intent vectors for ticks [start_tick, start_tick + count). data = f32le[count * INPUT_STRIDE].",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "start_tick", "count", "data"],
+      "properties": {
+        "type": { "const": "inputs" },
+        "start_tick": { "$ref": "#/$defs/Tick" },
+        "count": { "type": "integer", "minimum": 1, "maximum": 1200 },
+        "data": { "$ref": "#/$defs/F32Bin", "x-layout": "f32le[count, INPUT_STRIDE]" }
+      }
+    },
+
+    "Guess": {
+      "description": "Guesser client -> server.",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "tick", "sheep_idx"],
+      "properties": {
+        "type": { "const": "guess" },
+        "tick": { "$ref": "#/$defs/Tick" },
+        "sheep_idx": { "$ref": "#/$defs/SheepIdx" }
+      }
+    },
+
+    "AiGuess": {
+      "description": "Server -> clients. Current AI belief. probs = f32le[n_sheep], sums to ~1.",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "tick", "n_sheep", "probs", "final"],
+      "properties": {
+        "type": { "const": "ai_guess" },
+        "tick": { "$ref": "#/$defs/Tick" },
+        "n_sheep": { "type": "integer", "minimum": 2, "maximum": 1024 },
+        "probs": { "$ref": "#/$defs/F32Bin", "x-layout": "f32le[n_sheep]" },
+        "final": { "type": "boolean", "description": "true = this is the AI's committed guess for the round" }
+      }
+    },
+
+    "RoundEnd": {
+      "description": "Server -> clients. Reveals the label.",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "round_no", "end_tick", "reason", "human_idx", "human_guess", "ai_guess"],
+      "properties": {
+        "type": { "const": "round_end" },
+        "round_no": { "type": "integer", "minimum": 0 },
+        "end_tick": { "$ref": "#/$defs/Tick" },
+        "reason": { "$ref": "#/$defs/EndReason" },
+        "human_idx": { "$ref": "#/$defs/SheepIdx" },
+        "human_guess": { "type": ["integer", "null"], "minimum": 0, "maximum": 65535 },
+        "ai_guess": { "type": ["integer", "null"], "minimum": 0, "maximum": 65535 }
+      }
+    },
+
+    "GuessRecord": {
+      "type": "object", "additionalProperties": false,
+      "required": ["tick", "sheep_idx", "by"],
+      "properties": {
+        "tick": { "$ref": "#/$defs/Tick" },
+        "sheep_idx": { "$ref": "#/$defs/SheepIdx" },
+        "by": { "$ref": "#/$defs/GuessBy" }
+      }
+    },
+
+    "RoundUpload": {
+      "description": "A complete round in one msgpack document (.msgpack file or HTTP body). Written by apps/datagen; the server builds the same shape from the live stream. states = f32le[n_ticks, n_sheep, STATE_STRIDE]; inputs = f32le[n_ticks, INPUT_STRIDE].",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "protocol_version", "sim_version", "source", "match_id", "round_no", "seed",
+                   "n_sheep", "n_ticks", "tick_hz", "human_idx", "states", "inputs", "guesses"],
+      "properties": {
+        "type": { "const": "round_upload" },
+        "protocol_version": { "type": "integer", "minimum": 1 },
+        "sim_version": { "type": "integer", "minimum": 1 },
+        "source": { "type": "string", "enum": ["live", "datagen"] },
+        "bot": { "anyOf": [{ "type": "string" }, { "type": "null" }], "description": "datagen bot name, null for live" },
+        "match_id": { "type": "string" },
+        "round_no": { "type": "integer", "minimum": 0 },
+        "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "n_sheep": { "type": "integer", "minimum": 2, "maximum": 1024 },
+        "n_ticks": { "type": "integer", "minimum": 1 },
+        "tick_hz": { "type": "integer", "minimum": 1 },
+        "human_idx": { "$ref": "#/$defs/SheepIdx" },
+        "states": { "$ref": "#/$defs/F32Bin", "x-layout": "f32le[n_ticks, n_sheep, STATE_STRIDE]" },
+        "inputs": { "$ref": "#/$defs/F32Bin", "x-layout": "f32le[n_ticks, INPUT_STRIDE]" },
+        "guesses": { "type": "array", "items": { "$ref": "#/$defs/GuessRecord" } }
+      }
+    },
+
+    "ClientMessage": {
+      "oneOf": [
+        { "$ref": "#/$defs/Hello" },
+        { "$ref": "#/$defs/State" },
+        { "$ref": "#/$defs/Inputs" },
+        { "$ref": "#/$defs/Guess" }
+      ]
+    },
+
+    "ServerMessage": {
+      "oneOf": [
+        { "$ref": "#/$defs/Welcome" },
+        { "$ref": "#/$defs/ServerError" },
+        { "$ref": "#/$defs/RoundStart" },
+        { "$ref": "#/$defs/State" },
+        { "$ref": "#/$defs/AiGuess" },
+        { "$ref": "#/$defs/RoundEnd" }
+      ]
+    }
+  }
+}
