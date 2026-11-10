@@ -1,0 +1,5 @@
+node:
+  packageManager: bun
+python:
+  packageManager: uv
+  rootVenvOnly: true

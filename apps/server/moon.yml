@@ -1,0 +1,9 @@
+language: python
+layer: application
+dependsOn: [] #TODO
+tasks:
+  dev:
+    command: uv run uvicorn api.main:app --reload
+  test:
+    command: uv run pytest
+    inputs: ['src/**/*', 'tests/**/*']
