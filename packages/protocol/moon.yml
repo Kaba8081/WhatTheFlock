@@ -5,13 +5,13 @@ tags: ['contract']
 tasks:
   codegen:
     command: bun run codegen
-    inputs: ['schema/**/*', 'scripts/codegen.mjs']
+    inputs: ['schema/**/*', 'scripts/codegen.mjs', 'package.json']
     outputs:
       - 'ts/src/generated/**/*'
       - 'py/src/sheep_protocol/generated/**/*'
 
   fixtures:
-    script: 'cd py && uv run python -m tests.samples && cd .. && bun run fixtures:ts'
+    command: bun run fixtures
     deps: ['~:codegen']
     inputs: ['fixtures/samples.json', 'ts/src/**/*', 'py/src/**/*']
     outputs: ['fixtures/py/**/*', 'fixtures/ts/**/*']
@@ -20,7 +20,7 @@ tasks:
     command: bun run test
     deps: ['~:fixtures']
   test-py:
-    script: 'cd py && uv run pytest -q'
+    command: uv run --directory py pytest -q
     deps: ['~:fixtures']
   typecheck:
     command: bun run typecheck
