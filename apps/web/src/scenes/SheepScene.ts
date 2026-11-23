@@ -1,32 +1,47 @@
 import Phaser from "phaser";
-import { STATE_STRIDE, TICK_HZ } from "@sheep/protocol";
-import { Sim } from "@sheep/sim";
+import { type RoundUpload, STATE_STRIDE, TICK_HZ } from "@sheep/protocol";
 import { Bot } from "../game/bot";
 import { DebugOverlay } from "../game/debug";
+import { EndPanel } from "../game/endPanel";
 import { type IntentSource, Player } from "../game/input";
 import { FixedLoop, interpolate } from "../game/loop";
+import { AI_GUESSER_MODES, type AiGuesserMode, LocalRound, uploadFileName } from "../game/round";
 import { createField, ensureTextures, SHEEP_KEY } from "../game/textures";
+import { downloadRound, uploadRound } from "../game/upload";
 
 const N_SHEEP = 30;
+/** Round length until the server decides it (SPEC §13 leaves it open). 1200 ticks = 60 s. */
+const MAX_TICKS = 60 * TICK_HZ;
 /** Below this speed a sheep keeps its last drawn rotation instead of snapping to an arbitrary one. */
 const MIN_TURN_SPEED = 1;
-const DEBUG_REGISTRY_KEY = "debugOverlay";
+
+// Kept in the game registry, so they survive `scene.restart()` (a new round).
+const REG_DEBUG = "debugOverlay";
+const REG_GUESSER = "guesserMode";
+const REG_MATCH = "matchId";
+const REG_ROUND_NO = "roundNo";
 
 /** Uniform uint32 from the browser's CSPRNG. */
 function randomU32(): number {
   return crypto.getRandomValues(new Uint32Array(1))[0];
 }
 
+type Phase = "playing" | "ended";
+
 /**
  * Local, offline round for the sheep player. `seed` and `humanIdx` are rolled here for now; once the
  * server is wired in they come from `round_start` (SPEC §3: the server assigns them).
+ *
+ * The round is recorded tick by tick. When it ends (time up or Enter) it is uploaded as a `RoundUpload`;
+ * if that fails, the player can download the same bytes as a .msgpack file.
  */
 export class SheepScene extends Phaser.Scene {
-  private sim!: Sim;
-  private seed = 0;
-  private humanIdx = 0;
+  private round!: LocalRound;
+  private phase: Phase = "playing";
+  private upload: RoundUpload | null = null;
+  private uploading = false;
   private loop!: FixedLoop;
-  /** State before the last step. With `sim.state` it brackets the frame being drawn. */
+  /** State before the last step. With `round.sim.state` it brackets the frame being drawn. */
   private prev!: Float32Array;
   private drawn!: Float32Array;
   private sprites: Phaser.GameObjects.Image[] = [];
@@ -34,6 +49,7 @@ export class SheepScene extends Phaser.Scene {
   private bot!: Bot;
   private driver!: IntentSource;
   private debug!: DebugOverlay;
+  private endPanel!: EndPanel;
 
   constructor() {
     super("SheepScene");
@@ -44,52 +60,114 @@ export class SheepScene extends Phaser.Scene {
     if (!keyboard) throw new Error("SheepScene needs keyboard input");
 
     // Everything is set up here, not in field initialisers, so `scene.restart()` starts a clean round.
-    this.seed = randomU32();
-    this.humanIdx = Math.floor((randomU32() / 2 ** 32) * N_SHEEP);
-    this.sim = new Sim(this.seed, N_SHEEP, this.humanIdx);
+    const seed = randomU32();
+    this.round = new LocalRound({
+      matchId: this.matchId(),
+      roundNo: this.nextRoundNo(),
+      seed,
+      n: N_SHEEP,
+      humanIdx: Math.floor((randomU32() / 2 ** 32) * N_SHEEP),
+      maxTicks: MAX_TICKS,
+    });
+    this.phase = "playing";
+    this.upload = null;
+    this.uploading = false;
     this.loop = new FixedLoop(1000 / TICK_HZ);
-    this.prev = this.sim.state;
-    this.drawn = new Float32Array(this.sim.state.length);
+    this.prev = this.round.sim.state;
+    this.drawn = new Float32Array(this.prev.length);
 
     this.player = new Player(keyboard);
-    this.bot = new Bot(this.seed ^ 0xb07);
+    this.bot = new Bot(seed ^ 0xb07);
     this.driver = this.player;
 
     ensureTextures(this);
-    createField(this, this.seed);
+    createField(this, seed);
     this.sprites = Array.from({ length: N_SHEEP }, () => this.add.image(0, 0, SHEEP_KEY).setDepth(10));
     this.debug = new DebugOverlay(this);
-    this.debug.setVisible(this.registry.get(DEBUG_REGISTRY_KEY) === true); // survives `R`
+    this.debug.setVisible(this.registry.get(REG_DEBUG) === true);
+    this.endPanel = new EndPanel(this);
 
+    const keys: [string, () => void][] = [
+      ["keydown-F3", this.onToggleDebug],
+      ["keydown-B", this.onToggleDriver],
+      ["keydown-G", this.onCycleGuesser],
+      ["keydown-R", this.onRestart],
+      ["keydown-ENTER", this.onEndRound],
+      ["keydown-U", this.onRetryUpload],
+      ["keydown-F", this.onDownload],
+    ];
     keyboard.addCapture("F3"); // stop the browser's own F3 (find in page)
-    keyboard.on("keydown-F3", this.onToggleDebug, this);
-    keyboard.on("keydown-B", this.onToggleDriver, this);
-    keyboard.on("keydown-R", this.onRestart, this);
+    for (const [event, fn] of keys) keyboard.on(event, fn, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      keyboard.off("keydown-F3", this.onToggleDebug, this);
-      keyboard.off("keydown-B", this.onToggleDriver, this);
-      keyboard.off("keydown-R", this.onRestart, this);
+      for (const [event, fn] of keys) keyboard.off(event, fn, this);
     });
 
     this.draw(0);
   }
 
   update(): void {
-    // rawDelta is real elapsed time. Phaser's smoothed `delta` drops long frames, which would slow the
-    // round below 20 Hz real time whenever the frame rate dips. FixedLoop caps catch-up on its own.
-    const alpha = this.loop.advance(this.game.loop.rawDelta, () => this.tick());
-    this.draw(alpha);
+    if (this.phase === "playing") {
+      // rawDelta is real elapsed time. Phaser's smoothed `delta` drops long frames, which would slow the
+      // round below 20 Hz real time whenever the frame rate dips. FixedLoop caps catch-up on its own.
+      const alpha = this.loop.advance(this.game.loop.rawDelta, () => this.tick());
+      if (this.round.done) this.finish();
+      this.draw(this.phase === "playing" ? alpha : 1);
+    } else {
+      this.draw(1);
+    }
   }
 
   /** One fixed 20 Hz step. The only place the sim advances. */
   private tick(): void {
-    const state = this.sim.state;
+    if (this.round.done) return; // time ran out earlier in this frame
+    const state = this.round.sim.state;
     this.prev = state; // never mutated by the sim: each step returns a new array
-    this.sim.step(this.driver.intent(this.sim.tick, state, this.humanIdx));
+    const intent = this.driver.intent(this.round.tick, state, this.round.info.humanIdx);
+    this.round.step(intent, this.driver === this.bot);
+  }
+
+  /** Round over: freeze, build the upload and send it. */
+  private finish(): void {
+    if (this.phase === "ended") return;
+    this.phase = "ended";
+    this.upload = this.round.toUpload();
+    if (!this.upload) {
+      this.endPanel.show(["Round over", "", "Nothing was recorded (0 ticks).", "", "R  new round"]);
+      return;
+    }
+    void this.send();
+  }
+
+  private async send(): Promise<void> {
+    const upload = this.upload;
+    if (!upload || this.uploading) return;
+    this.uploading = true;
+    this.showEnd("Uploading…");
+    const result = await uploadRound(upload);
+    // The player may have started a new round while the request was in flight.
+    if (this.upload !== upload || !this.scene.isActive()) return;
+    this.uploading = false;
+    this.showEnd(result.ok ? "Uploaded to the server." : `Upload failed: ${result.reason}`, !result.ok);
+  }
+
+  private showEnd(status: string, failed = false): void {
+    const u = this.upload;
+    if (!u) return;
+    this.endPanel.show([
+      "Round over",
+      "",
+      `${u.n_ticks} ticks (${(u.n_ticks / TICK_HZ).toFixed(1)} s)  ·  ${uploadFileName(u)}`,
+      u.bot ? `driven by bot (${u.bot}): not human data` : "driven by you",
+      `AI guesser: ${this.guesserMode()}`,
+      "",
+      status,
+      "",
+      failed ? "U  retry upload    F  download file    R  new round" : "F  download file    R  new round",
+    ]);
   }
 
   private draw(alpha: number): void {
-    const curr = this.sim.state;
+    const curr = this.round.sim.state;
     const s = interpolate(this.prev, curr, alpha, this.drawn);
     for (let i = 0; i < this.sprites.length; i++) {
       const o = i * STATE_STRIDE;
@@ -100,21 +178,69 @@ export class SheepScene extends Phaser.Scene {
       if (vx * vx + vy * vy > MIN_TURN_SPEED * MIN_TURN_SPEED) sprite.setRotation(Math.atan2(vy, vx));
     }
 
-    const h = this.humanIdx * STATE_STRIDE;
+    const { seed, n, humanIdx, maxTicks, matchId, roundNo } = this.round.info;
+    const h = humanIdx * STATE_STRIDE;
     this.debug.update(
-      { tick: this.sim.tick, seed: this.seed, n: N_SHEEP, humanIdx: this.humanIdx, driver: this.driver.name, fps: this.game.loop.actualFps },
+      {
+        tick: this.round.tick, maxTicks, seed, n, humanIdx, matchId, roundNo,
+        driver: this.driver.name, guesser: this.guesserMode(), fps: this.game.loop.actualFps,
+      },
       s[h],
       s[h + 1],
     );
   }
 
+  // ---------- settings kept across rounds ----------
+
+  /** One match per page load: the same player for every round until reload (SPEC: match = same sheep player). */
+  private matchId(): string {
+    let id = this.registry.get(REG_MATCH) as string | undefined;
+    if (!id) {
+      id = `web-${randomU32().toString(16).padStart(8, "0")}`;
+      this.registry.set(REG_MATCH, id);
+    }
+    return id;
+  }
+
+  private nextRoundNo(): number {
+    const no = (this.registry.get(REG_ROUND_NO) as number | undefined) ?? 0;
+    this.registry.set(REG_ROUND_NO, no + 1);
+    return no;
+  }
+
+  private guesserMode(): AiGuesserMode {
+    return (this.registry.get(REG_GUESSER) as AiGuesserMode | undefined) ?? AI_GUESSER_MODES[0];
+  }
+
+  // ---------- keys ----------
+
   private onToggleDebug(): void {
     this.debug.toggle();
-    this.registry.set(DEBUG_REGISTRY_KEY, this.debug.visible);
+    this.registry.set(REG_DEBUG, this.debug.visible);
   }
 
   private onToggleDriver(): void {
     this.driver = this.driver === this.player ? this.bot : this.player;
+  }
+
+  private onCycleGuesser(): void {
+    const i = AI_GUESSER_MODES.indexOf(this.guesserMode());
+    this.registry.set(REG_GUESSER, AI_GUESSER_MODES[(i + 1) % AI_GUESSER_MODES.length]);
+    if (this.phase === "ended" && !this.uploading) this.showEnd("Guesser changed: applies to the next round.");
+  }
+
+  private onEndRound(): void {
+    if (this.phase !== "playing") return;
+    this.round.end();
+    this.finish();
+  }
+
+  private onRetryUpload(): void {
+    if (this.phase === "ended") void this.send();
+  }
+
+  private onDownload(): void {
+    if (this.phase === "ended" && this.upload) downloadRound(this.upload);
   }
 
   private onRestart(): void {
