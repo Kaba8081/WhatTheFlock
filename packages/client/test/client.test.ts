@@ -97,12 +97,20 @@ describe("sending", () => {
     expect(mock.received[0]).toEqual({ type: "guess", tick: 42, sheep_idx: 3 });
   });
 
+  it("sheep asks for another round", async () => {
+    const c = await connect("sheep");
+    c.sendPlayAgain();
+    await until(() => mock.received.length === 1);
+    expect(mock.received[0]).toEqual({ type: "play_again" });
+  });
+
   it("rejects methods that do not match the role", async () => {
     const sheep = await connect("sheep");
     const guesser = await connect("guesser");
     expect(() => sheep.sendGuess(1, 0)).toThrow(/guesser/);
     expect(() => guesser.sendState(1, new Float32Array(8))).toThrow(/sheep/);
     expect(() => guesser.sendInputs(1, new Float32Array(2))).toThrow(/sheep/);
+    expect(() => guesser.sendPlayAgain()).toThrow(/sheep/);
   });
 
   it("refuses a state array that does not match the layout", async () => {
