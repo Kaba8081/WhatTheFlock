@@ -28,6 +28,10 @@ node_modules/
 # graphify
 graphify-out/
 
+# datasets, recorded rounds and trained models (never committed)
+data/
+models/
+
 # OS / editors
 .DS_Store
 .idea/

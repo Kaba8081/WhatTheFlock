@@ -2,14 +2,13 @@
 
 import secrets
 from dataclasses import dataclass, field
-from typing import Literal
 from uuid import uuid4
 
 from sheep_protocol import RoundEnd
 
 from sheep_server import settings
-from .guesser import RandomGuesser
-from .models import FinishedRound, Round
+from .guesser import RandomGuesser, make_guesser
+from .models import FinishedRound, GuesserMode, Round
 from .round_run import RoundRun
 
 
@@ -23,12 +22,22 @@ class Score:
 class Match:
     match_id: str = field(default_factory=lambda: uuid4().hex)
     rounds: list[Round] = field(default_factory=list)
-    mode: Literal["human", "pretrained", "dynamic"] = field(
-        default_factory=lambda: settings.GUESSER_MODE
-    )
-    guesser: RandomGuesser = field(default_factory=RandomGuesser)
+    # What the next round plays. `mode` is always the mode of `guesser`.
+    mode: GuesserMode = field(init=False)
+    guesser: RandomGuesser = field(init=False)
+    requested: GuesserMode = field(default_factory=lambda: settings.GUESSER_MODE)
     finished: list[FinishedRound] = field(default_factory=list)
     score: Score = field(default_factory=Score)
+
+    def __post_init__(self) -> None:
+        self.mode, self.guesser = make_guesser(self.requested)
+
+    def request_guesser(self, mode: GuesserMode | None) -> None:
+        """The player's choice for the rounds to come. None keeps the current one."""
+        if mode is None or mode == self.requested:
+            return
+        self.requested = mode
+        self.mode, self.guesser = make_guesser(mode)
 
     def next_round(self) -> Round:
         rnd = Round(

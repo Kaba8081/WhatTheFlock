@@ -54,11 +54,12 @@ describe("handshake", () => {
       }
     };
     const c = await SheepClient.connect({
-      url: mock.url, role: "sheep", room: "r1", clientId: "c1", simVersion: 3, WebSocket: WS,
+      url: mock.url, role: "sheep", room: "r1", clientId: "c1", guesserMode: "random", simVersion: 3, WebSocket: WS,
     });
     open.push(c);
     expect(hello[0]).toEqual({
       type: "hello", protocol_version: PROTOCOL_VERSION, sim_version: 3, role: "sheep", room: "r1", client_id: "c1",
+      guesser_mode: "random",
     });
   });
 
@@ -100,8 +101,9 @@ describe("sending", () => {
   it("sheep asks for another round", async () => {
     const c = await connect("sheep");
     c.sendPlayAgain();
-    await until(() => mock.received.length === 1);
-    expect(mock.received[0]).toEqual({ type: "play_again" });
+    c.sendPlayAgain("dynamic");
+    await until(() => mock.received.length === 2);
+    expect(mock.received).toEqual([{ type: "play_again" }, { type: "play_again", guesser_mode: "dynamic" }]);
   });
 
   it("rejects methods that do not match the role", async () => {

@@ -10,6 +10,8 @@ import yaml
 from sheep_protocol import TICK_HZ
 
 CONFIG_PATH = Path(__file__).resolve().parents[2] / "config.yaml"
+REPO_ROOT = Path(__file__).resolve().parents[4]
+UPLOAD_DIR = REPO_ROOT / "data" / "uploads" / "live"  # rounds from POST /rounds
 _cfg = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8"))
 
 ROUND_S: int = _cfg["ROUND_S"]
@@ -27,5 +29,6 @@ if AI_GUESS_S <= 0:  # <- add
     raise ValueError(f"config.yaml: AI_GUESS_S must be > 0, got {AI_GUESS_S}")
 
 MAX_TICKS = ROUND_S * TICK_HZ
-GUESSER_MODE: Literal["human", "pretrained", "dynamic"] = "pretrained"
+# Used when the client does not ask for a guesser.
+GUESSER_MODE: Literal["human", "random", "pretrained", "dynamic"] = "random"
 AI_GUESS_TICKS = max(1, round(AI_GUESS_S * TICK_HZ))

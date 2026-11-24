@@ -91,7 +91,7 @@ export class SheepScene extends Phaser.Scene {
       // An aborted round is not a finished episode: the server drops it too.
       const upload = end.reason === "abort" ? null : this.recorder.toUpload(end);
       const task = upload && new UploadTask(upload, uploadRound);
-      this.scene.start("ResultScene", { client: this.client, end, task } satisfies ResultData);
+      this.scene.start("ResultScene", { client: this.client, end, mode: this.round.guesser_mode, task } satisfies ResultData);
     });
     const offGuess = this.client.on("ai_guess", (m) => {
       this.recorder.recordGuess(m);

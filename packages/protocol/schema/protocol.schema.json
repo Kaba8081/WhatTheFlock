@@ -23,7 +23,7 @@
     "Role": { "type": "string", "enum": ["sheep", "guesser"] },
     "GuesserMode": {
       "type": "string",
-      "enum": ["human", "pretrained", "dynamic"]
+      "enum": ["human", "random", "pretrained", "dynamic"]
     },
     "EndReason": { "type": "string", "enum": ["guess", "timeout", "abort"] },
     "GuessBy": { "type": "string", "enum": ["human", "ai"] },
@@ -57,7 +57,11 @@
         "sim_version": { "type": "integer", "minimum": 1 },
         "role": { "$ref": "#/$defs/Role" },
         "room": { "type": "string", "minLength": 1, "maxLength": 32 },
-        "client_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+        "client_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "guesser_mode": {
+          "anyOf": [{ "$ref": "#/$defs/GuesserMode" }, { "type": "null" }],
+          "description": "Guesser the sheep player asks for. Absent or null = server default. round_start.guesser_mode says what is really used."
+        }
       }
     },
 
@@ -169,7 +173,11 @@
       "additionalProperties": false,
       "required": ["type"],
       "properties": {
-        "type": { "const": "play_again" }
+        "type": { "const": "play_again" },
+        "guesser_mode": {
+          "anyOf": [{ "$ref": "#/$defs/GuesserMode" }, { "type": "null" }],
+          "description": "Guesser the sheep player asks for in the next round. Absent or null = no change."
+        }
       }
     },
 

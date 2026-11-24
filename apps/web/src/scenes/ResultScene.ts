@@ -1,7 +1,9 @@
 import Phaser from "phaser";
-import { type RoundEnd, TICK_HZ } from "@sheep/protocol";
+import { type GuesserMode, type RoundEnd, TICK_HZ } from "@sheep/protocol";
 import type { SheepClient } from "@sheep/client";
 import { ARENA_H, ARENA_W } from "@sheep/sim";
+import { guesserSelection } from "../game/guesserChoice";
+import { GuesserToggle } from "../game/guesserToggle";
 import { uploadFileName } from "../game/round";
 import { downloadRound } from "../game/upload";
 import type { UploadTask } from "../game/uploadTask";
@@ -10,6 +12,8 @@ import { joinRound, nextRound, showError, type RoundInit } from "../net/session"
 export interface ResultData {
   client: SheepClient;
   end: RoundEnd;
+  /** Guesser the server reported for this round. */
+  mode: GuesserMode;
   /** The recorded round to upload. Null when there is nothing to keep, e.g. after an abort. */
   task: UploadTask | null;
 }
@@ -24,6 +28,7 @@ const TITLES: Record<RoundEnd["reason"], string> = {
 export class ResultScene extends Phaser.Scene {
   private client!: SheepClient;
   private end!: RoundEnd;
+  private mode!: GuesserMode;
   private task: UploadTask | null = null;
   private text!: Phaser.GameObjects.Text;
   private waiting = false;
@@ -35,6 +40,7 @@ export class ResultScene extends Phaser.Scene {
   init(data: ResultData): void {
     this.client = data.client;
     this.end = data.end;
+    this.mode = data.mode;
     this.task = data.task;
     this.waiting = false;
   }
@@ -53,6 +59,8 @@ export class ResultScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
     this.refresh();
+    const toggle = new GuesserToggle(this, ARENA_W / 2, ARENA_H - 90, guesserSelection, this.mode);
+    const onNextGuesser = () => toggle.next();
 
     // After an abort the server closes the socket right away.
     const offClose =
@@ -63,11 +71,13 @@ export class ResultScene extends Phaser.Scene {
     keyboard.on("keydown-SPACE", this.onPlayAgain, this);
     keyboard.on("keydown-U", this.onRetryUpload, this);
     keyboard.on("keydown-F", this.onDownload, this);
+    keyboard.on("keydown-G", onNextGuesser);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       offClose();
       keyboard.off("keydown-SPACE", this.onPlayAgain, this);
       keyboard.off("keydown-U", this.onRetryUpload, this);
       keyboard.off("keydown-F", this.onDownload, this);
+      keyboard.off("keydown-G", onNextGuesser);
     });
 
     if (this.task) void this.send(this.task);
@@ -109,7 +119,7 @@ export class ResultScene extends Phaser.Scene {
   private async nextRound(): Promise<RoundInit> {
     if (this.end.reason === "abort") return joinRound();
     const next = nextRound(this.client);
-    this.client.sendPlayAgain();
+    this.client.sendPlayAgain(guesserSelection.current);
     return { client: this.client, round: await next };
   }
 

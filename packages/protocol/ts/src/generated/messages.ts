@@ -3,11 +3,11 @@
 export type SheepProtocol = ClientMessage | ServerMessage | RoundUpload;
 export type ClientMessage = Hello | State | Inputs | Guess | PlayAgain;
 export type Role = "sheep" | "guesser";
+export type GuesserMode = "human" | "random" | "pretrained" | "dynamic";
 export type Tick = number;
 export type SheepIdx = number;
 export type ServerMessage = Welcome | ServerError | RoundStart | State | AiGuess | RoundEnd;
 export type ErrorCode = "protocol_mismatch" | "sim_mismatch" | "bad_message" | "room_full" | "not_found" | "internal";
-export type GuesserMode = "human" | "pretrained" | "dynamic";
 export type EndReason = "guess" | "timeout" | "abort";
 export type GuessBy = "human" | "ai";
 
@@ -21,6 +21,10 @@ export interface Hello {
   role: Role;
   room: string;
   client_id: string;
+  /**
+   * Guesser the sheep player asks for. Absent or null = server default. round_start.guesser_mode says what is really used.
+   */
+  guesser_mode?: GuesserMode | null;
 }
 /**
  * Sheep client -> server every tick; server relays unchanged to guessers. data = f32le[n_sheep * STATE_STRIDE], row-major [sheep][x,y,vx,vy].
@@ -59,6 +63,10 @@ export interface Guess {
  */
 export interface PlayAgain {
   type: "play_again";
+  /**
+   * Guesser the sheep player asks for in the next round. Absent or null = no change.
+   */
+  guesser_mode?: GuesserMode | null;
 }
 /**
  * Server -> client. Handshake accepted.
