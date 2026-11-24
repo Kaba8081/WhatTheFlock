@@ -1,0 +1,4 @@
+# Server turnables. Read once at startup by sheep_server/settings.py
+ROUND_S: 60 # round length in seconds. max_ticks = ROUND_S * TICK_HZ
+N_SHEEP: 30 # flock size, 2..1024
+WATCHDOG_S: 5 # abort the round if the sheep client sends nothing for this long

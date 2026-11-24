@@ -1,12 +1,27 @@
 """
-Server defaults.
+Server settings. Tunables live in `config.yaml`; the rest are constants.
 TODO: some of these become client / room inputs later.
 """
 
+from pathlib import Path
 from typing import Literal
 
+import yaml
 from sheep_protocol import TICK_HZ
 
-N_SHEEP = 30
-MAX_TICKS = 60 * TICK_HZ  # 60 s
+CONFIG_PATH = Path(__file__).resolve().parents[2] / "config.yaml"
+_cfg = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8"))
+
+ROUND_S: int = _cfg["ROUND_S"]
+N_SHEEP: int = _cfg["N_SHEEP"]
+WATCHDOG_S: float = _cfg["WATCHDOG_S"]
+
+if ROUND_S < 1:
+    raise ValueError(f"config.yaml: ROUND_S must be >= 1, got {ROUND_S}")
+if not 2 <= N_SHEEP <= 1024:  # same bounds as the protocol's n_sheep
+    raise ValueError(f"config.yaml: N_SHEEP must be 2..1024, got {N_SHEEP}")
+if WATCHDOG_S <= 0:
+    raise ValueError(f"config.yaml: WATCHDOG_S must be > 0, got {WATCHDOG_S}")
+
+MAX_TICKS = ROUND_S * TICK_HZ
 GUESSER_MODE: Literal["human", "pretrained", "dynamic"] = "pretrained"
