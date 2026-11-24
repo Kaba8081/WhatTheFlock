@@ -3,7 +3,14 @@
 import asyncio
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from sheep_protocol import Inputs, PlayAgain, ProtocolError, State, decode_client
+from sheep_protocol import (
+    Inputs,
+    PlayAgain,
+    ProtocolError,
+    RoundEnd,
+    State,
+    decode_client,
+)
 
 from sheep_server import settings
 from sheep_server.game.match import Match
@@ -44,14 +51,16 @@ async def run_match(ws: WebSocket, player: Player) -> None:
     while True:
         rnd = match.next_round()
         await send(ws, rnd.start_for(player.role))
-        if not await stream_round(ws, RoundRun(rnd)):
+        end = await stream_round(ws, RoundRun(rnd))
+        if end is None:
             return
-        if not await wait_play_again(ws):
+        # After a guess the client may still have state/inputs in flight.
+        if not await wait_play_again(ws, drain_stream=end.reason == "guess"):
             return
 
 
-async def stream_round(ws: WebSocket, run: RoundRun) -> bool:
-    """Check one round's stream. True if it ended normally, False if the socket is finished."""
+async def stream_round(ws: WebSocket, run: RoundRun) -> RoundEnd | None:
+    """Check one round's stream. The `RoundEnd` if it ended normally, None if the socket is finished."""
     while True:
         try:
             async with asyncio.timeout(settings.WATCHDOG_S):
@@ -59,39 +68,46 @@ async def stream_round(ws: WebSocket, run: RoundRun) -> bool:
         except TimeoutError:  # watchdog: the client went silent
             await send(ws, run.abort())
             await ws.close()
-            return False
+            return None
         if data is None:  # client left; nobody to tell
-            return False
+            return None
 
         try:
             match decode_client(data):
                 case State() as m:
-                    end = run.on_state(m)
+                    out = run.on_state(m)
                 case Inputs() as m:
                     run.on_inputs(m)
-                    end = None
+                    out = []
                 case m:
                     raise StreamError(f"unexpected {m.type} during round")
         except (ProtocolError, StreamError) as e:
             await reject(ws, "bad_message", str(e))
+            return None
+
+        for msg in out:
+            await send(ws, msg)
+        if out and isinstance(out[-1], RoundEnd):
+            return out[-1]
+
+
+async def wait_play_again(ws: WebSocket, drain_stream: bool = False) -> bool:
+    """
+    No timeout here: the player is reading the result screen.
+    `drain_stream`: drop `state` / `inputs` frames the client sent before it saw `round_end`.
+    """
+    while True:
+        data = await recv_frame(ws)
+        if data is None:
             return False
-
-        if end is not None:
-            await send(ws, end)
-            return True
-
-
-async def wait_play_again(ws: WebSocket) -> bool:
-    """No timeout here: the player is reading the result screen."""
-    data = await recv_frame(ws)
-    if data is None:
-        return False
-    try:
-        msg = decode_client(data)
-    except ProtocolError as e:
-        await reject(ws, "bad_message", f"invalid frame: {e}")
-        return False
-    if not isinstance(msg, PlayAgain):
-        await reject(ws, "bad_message", f"expected play_again, got {msg.type}")
-        return False
-    return True
+        try:
+            msg = decode_client(data)
+        except ProtocolError as e:
+            await reject(ws, "bad_message", f"invalid frame: {e}")
+            return False
+        if drain_stream and isinstance(msg, (State, Inputs)):
+            continue
+        if not isinstance(msg, PlayAgain):
+            await reject(ws, "bad_message", f"expected play_again, got {msg.type}")
+            return False
+        return True

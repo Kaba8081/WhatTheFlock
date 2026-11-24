@@ -3,6 +3,7 @@ import pytest
 from fastapi import WebSocketDisconnect
 from sheep_protocol import (
     TICK_HZ,
+    AiGuess,
     Inputs,
     PlayAgain,
     RoundEnd,
@@ -138,3 +139,37 @@ def test_silent_client_is_aborted(client, hello, short_round):
         end = decode_server(ws.receive_bytes())  # blocks until the watchdog fires
         assert isinstance(end, RoundEnd)
         assert (end.reason, end.end_tick) == ("abort", 1)
+
+
+@pytest.fixture
+def ai_finds_fast(monkeypatch):
+    # 2 sheep, one pick per tick: the pick at tick 2 always hits.
+    monkeypatch.setattr(settings, "N_SHEEP", 2)
+    monkeypatch.setattr(settings, "AI_GUESS_TICKS", 1)
+
+
+def test_ai_guess_ends_round_and_stray_frames_are_dropped(
+    client, hello, short_round, ai_finds_fast
+):
+    with client.websocket_connect("/ws") as ws:
+        start = join(ws, hello)
+        for t in range(3):
+            ws.send_bytes(state_frame(t, start.n_sheep))
+
+        msgs = []
+        while not msgs or not isinstance(msgs[-1], RoundEnd):
+            msgs.append(decode_server(ws.receive_bytes()))
+        end = msgs[-1]
+        assert all(isinstance(m, AiGuess) for m in msgs[:-1])
+        assert msgs[-2].final and not any(m.final for m in msgs[:-2])
+        assert (end.reason, end.ai_guess, end.human_idx) == (
+            "guess",
+            start.human_idx,
+            start.human_idx,
+        )
+
+        # frames the client sent before it saw round_end
+        ws.send_bytes(state_frame(3, start.n_sheep))
+        ws.send_bytes(inputs_frame(0, 4))
+        ws.send_bytes(encode(PlayAgain()))
+        assert isinstance(decode_server(ws.receive_bytes()), RoundStart)

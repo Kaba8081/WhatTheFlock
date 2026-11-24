@@ -1,15 +1,24 @@
+import random
+
 import numpy as np
 import pytest
-from sheep_protocol import Inputs, f32_to_bin, make_state
+from sheep_protocol import AiGuess, Inputs, RoundEnd, ai_probs, f32_to_bin, make_state
 
 from sheep_server.game.models import Round
 from sheep_server.game.round_run import RoundRun, StreamError
 
 
-def make_run(max_ticks: int = 4, n_sheep: int = 3) -> RoundRun:
-    rnd = Round(match_id="m", round_no=0, seed=1, n_sheep=n_sheep, max_ticks=max_ticks,
-                guesser_mode="pretrained", human_idx=1)
-    return RoundRun(rnd)
+def make_run(max_ticks: int = 4, n_sheep: int = 3, guess_every: int = 1000) -> RoundRun:
+    rnd = Round(
+        match_id="m",
+        round_no=0,
+        seed=1,
+        n_sheep=n_sheep,
+        max_ticks=max_ticks,
+        guesser_mode="pretrained",
+        human_idx=1,
+    )
+    return RoundRun(rnd, guess_every=guess_every, rng=random.Random(0))
 
 
 def state(tick: int, n: int = 3):
@@ -17,17 +26,24 @@ def state(tick: int, n: int = 3):
 
 
 def inputs(start: int, count: int) -> Inputs:
-    return Inputs(start_tick=start, count=count, data=f32_to_bin(np.zeros((count, 2), np.float32)))
+    return Inputs(
+        start_tick=start, count=count, data=f32_to_bin(np.zeros((count, 2), np.float32))
+    )
 
 
 def test_full_round_times_out():
     run = make_run()
     for t in range(3):
-        assert run.on_state(state(t)) is None
+        assert run.on_state(state(t)) == []
     run.on_inputs(inputs(0, 4))  # the client flushes before the closing state
-    end = run.on_state(state(3))
-    assert end is not None
-    assert (end.reason, end.end_tick, end.human_idx, end.round_no) == ("timeout", 4, 1, 0)
+    [end] = run.on_state(state(3))
+    assert isinstance(end, RoundEnd)
+    assert (end.reason, end.end_tick, end.human_idx, end.round_no) == (
+        "timeout",
+        4,
+        1,
+        0,
+    )
     assert end.human_guess is None and end.ai_guess is None
 
 
@@ -65,3 +81,30 @@ def test_abort_reports_ticks_received():
     run.on_state(state(1))
     end = run.abort()
     assert (end.reason, end.end_tick) == ("abort", 2)
+
+
+def test_ai_picks_distinct_sheep_until_it_finds_the_human():
+    run = make_run(max_ticks=100, guess_every=2)
+    out = []
+    for t in range(100):
+        out += run.on_state(state(t))  # no inputs sent: a guess end skips that check
+        if out and isinstance(out[-1], RoundEnd):
+            break
+
+    end = out[-1]
+    picks = out[:-1]
+    assert all(isinstance(m, AiGuess) for m in picks) and picks
+    idxs = [int(ai_probs(m).argmax()) for m in picks]
+    assert len(set(idxs)) == len(idxs)  # never repeats
+    assert idxs[-1] == 1 and 1 not in idxs[:-1]  # human_idx is only the last pick
+    assert [m.final for m in picks] == [False] * (len(picks) - 1) + [True]
+    assert [m.tick for m in picks] == list(
+        range(2, 2 * len(picks) + 1, 2)
+    )  # never at tick 0
+    assert (end.reason, end.ai_guess, end.human_idx, end.human_guess) == (
+        "guess",
+        1,
+        1,
+        None,
+    )
+    assert end.end_tick == picks[-1].tick + 1
