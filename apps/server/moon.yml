@@ -1,9 +1,17 @@
 language: python
 layer: application
-dependsOn: [] #TODO
+dependsOn: ["protocol"]
 tasks:
   dev:
-    command: uv run uvicorn api.main:app --reload
+    command: uv run uvicorn sheep_server.main:app --reload
   test:
     command: uv run pytest
-    inputs: ['src/**/*', 'tests/**/*', 'pyproject.toml', '/uv.lock']
+    inputs:
+      [
+        "src/**/*",
+        "tests/**/*",
+        "config.yaml",
+        "pyproject.toml",
+        "/uv.lock",
+        "/packages/protocol/py/src/**/*",
+      ]

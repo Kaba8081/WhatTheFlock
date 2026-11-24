@@ -1,6 +1,7 @@
 {
-  "$comment": "Shared constants. Source of truth for TS + Python. Run `moon run protocol:codegen` after editing. Bump PROTOCOL_VERSION on ANY schema change.",
-  "PROTOCOL_VERSION": 1,
+  "$comment": "Shared constants. Source of truth for TS + Python.\nRun `moon run protocol:codegen` after editing.\nBump PROTOCOL_VERSION on ANY schema change.\nBump SIM_VERSION on ANY change to sim movement rules or constants, then update the golden hash in packages/sim/test/sim.test.ts.",
+  "PROTOCOL_VERSION": 2,
+  "SIM_VERSION": 1,
   "TICK_HZ": 20,
   "ARENA_W": 1280,
   "ARENA_H": 720,

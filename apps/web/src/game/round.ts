@@ -1,133 +1,82 @@
-import { INPUT_STRIDE, PROTOCOL_VERSION, type RoundUpload, STATE_STRIDE, TICK_HZ, f32ToBin } from "@sheep/protocol";
-import { type Intent, SIM_VERSION, Sim } from "@sheep/sim";
-
-/** The AI guesser strategies the player can pick. Not sent to the server yet: the protocol has no field for it. */
-export const AI_GUESSER_MODES = ["random", "pretrained", "dynamic"] as const;
-export type AiGuesserMode = (typeof AI_GUESSER_MODES)[number];
-
-export interface RoundInfo {
-  matchId: string;
-  roundNo: number;
-  seed: number;
-  n: number;
-  humanIdx: number;
-  maxTicks: number;
-}
+import {
+  type AiGuess, type GuessRecord, INPUT_STRIDE, PROTOCOL_VERSION, type RoundEnd, type RoundStart, type RoundUpload,
+  SIM_VERSION, STATE_STRIDE, f32ToBin,
+} from "@sheep/protocol";
+import type { Intent } from "@sheep/sim";
+import { pickedSheep } from "./guess";
 
 /** `bot` value in the upload when the scripted Bot drove the human sheep for part or all of the round. */
 export const BOT_ALL = "web-bot";
 export const BOT_SOME = "web-bot-mixed";
 
 /**
- * Records every tick of a round into preallocated buffers, in the layout of `RoundUpload`.
+ * Records every tick of one server round into preallocated buffers, in the layout of `RoundUpload`.
+ * No Phaser here, so it runs in tests.
  *
  * Convention shared with apps/datagen (its `playRound`): `states[t]` is the state AFTER `step(inputs[t])`.
  * The spawn state is not stored; it follows from the seed. Break this and datagen rejects the round.
+ * The live `state` stream differs: there, tick t carries the state BEFORE that step.
  */
 export class RoundRecorder {
-  readonly n: number;
-  readonly maxTicks: number;
+  private readonly round: RoundStart;
   private readonly states: Float32Array;
   private readonly inputs: Float32Array;
+  private readonly byBot: Uint8Array;
+  private readonly guesses: GuessRecord[] = [];
   private count = 0;
 
-  constructor(n: number, maxTicks: number) {
-    this.n = n;
-    this.maxTicks = maxTicks;
-    this.states = new Float32Array(maxTicks * n * STATE_STRIDE);
-    this.inputs = new Float32Array(maxTicks * INPUT_STRIDE);
+  constructor(round: RoundStart) {
+    this.round = round;
+    this.states = new Float32Array(round.max_ticks * round.n_sheep * STATE_STRIDE);
+    this.inputs = new Float32Array(round.max_ticks * INPUT_STRIDE);
+    this.byBot = new Uint8Array(round.max_ticks);
   }
 
-  get ticks(): number {
-    return this.count;
-  }
-
-  get full(): boolean {
-    return this.count >= this.maxTicks;
-  }
-
-  /** `intent` exactly as passed to `step`, `after` the state that step returned. */
-  record(intent: Intent, after: Float32Array): void {
-    if (this.full) throw new RangeError(`round already has ${this.maxTicks} ticks`);
-    if (after.length !== this.n * STATE_STRIDE) throw new RangeError(`state has ${after.length} floats, expected ${this.n * STATE_STRIDE}`);
+  /** `intent` exactly as passed to `step`, `after` the state that step returned. `byBot`: the Bot drove this tick. */
+  record(intent: Intent, after: Float32Array, byBot = false): void {
+    const { max_ticks, n_sheep } = this.round;
+    if (this.count >= max_ticks) throw new RangeError(`round already has ${max_ticks} ticks`);
+    if (after.length !== n_sheep * STATE_STRIDE) {
+      throw new RangeError(`state has ${after.length} floats, expected ${n_sheep * STATE_STRIDE}`);
+    }
     // Float32Array rounds like the sim's Math.fround, so a replay from this log is exact.
     this.inputs[this.count * INPUT_STRIDE] = intent.mx;
     this.inputs[this.count * INPUT_STRIDE + 1] = intent.my;
-    this.states.set(after, this.count * this.n * STATE_STRIDE);
+    this.states.set(after, this.count * n_sheep * STATE_STRIDE);
+    this.byBot[this.count] = byBot ? 1 : 0;
     this.count++;
   }
 
-  /** Copies of the recorded part: states `[ticks, n, 4]`, inputs `[ticks, 2]`. */
-  slices(): { states: Float32Array; inputs: Float32Array } {
-    return {
-      states: this.states.slice(0, this.count * this.n * STATE_STRIDE),
-      inputs: this.inputs.slice(0, this.count * INPUT_STRIDE),
-    };
-  }
-}
-
-/**
- * One local round: the sim plus its recording. No Phaser here, so it runs in tests and could run in a worker.
- * Once the server hands out rounds, `seed` and `humanIdx` come from `round_start` instead of the browser.
- */
-export class LocalRound {
-  readonly info: RoundInfo;
-  readonly sim: Sim;
-  private readonly recorder: RoundRecorder;
-  private ended = false;
-  private botTicks = 0;
-
-  constructor(info: RoundInfo) {
-    this.info = info;
-    this.sim = new Sim(info.seed, info.n, info.humanIdx);
-    this.recorder = new RoundRecorder(info.n, info.maxTicks);
+  recordGuess(m: AiGuess): void {
+    this.guesses.push({ tick: m.tick, sheep_idx: pickedSheep(m), by: "ai" });
   }
 
-  get tick(): number {
-    return this.sim.tick;
-  }
-
-  get done(): boolean {
-    return this.ended || this.recorder.full;
-  }
-
-  /** Advance one tick with the human's intent. `byBot` marks ticks driven by the scripted Bot. */
-  step(intent: Intent, byBot = false): Float32Array {
-    if (this.done) throw new Error("round is over");
-    const after = this.sim.step(intent);
-    this.recorder.record(intent, after);
-    if (byBot) this.botTicks++;
-    return after;
-  }
-
-  /** End before `maxTicks`, e.g. the player pressed the key. */
-  end(): void {
-    this.ended = true;
-  }
-
-  /** The round as a `RoundUpload`, or null if no tick was played (the schema needs n_ticks >= 1). */
-  toUpload(): RoundUpload | null {
-    const ticks = this.recorder.ticks;
+  /**
+   * The round as a `RoundUpload`, cut to the server's `end_tick`: the client may have run a few ticks more
+   * before `round_end` arrived. Null when no tick counts (the schema needs n_ticks >= 1).
+   */
+  toUpload(end: RoundEnd): RoundUpload | null {
+    const { match_id, round_no, seed, n_sheep, tick_hz } = this.round;
+    const ticks = Math.min(this.count, end.end_tick);
     if (ticks === 0) return null;
-    const { states, inputs } = this.recorder.slices();
-    const { matchId, roundNo, seed, n, humanIdx } = this.info;
+    const botTicks = this.byBot.subarray(0, ticks).reduce((a, b) => a + b, 0);
     return {
       type: "round_upload",
       protocol_version: PROTOCOL_VERSION,
       sim_version: SIM_VERSION,
       source: "live",
       // A bot-driven round is not human data. Tag it, so ingest/training can filter it out.
-      bot: this.botTicks === 0 ? null : this.botTicks === ticks ? BOT_ALL : BOT_SOME,
-      match_id: matchId,
-      round_no: roundNo,
+      bot: botTicks === 0 ? null : botTicks === ticks ? BOT_ALL : BOT_SOME,
+      match_id,
+      round_no,
       seed,
-      n_sheep: n,
+      n_sheep,
       n_ticks: ticks,
-      tick_hz: TICK_HZ,
-      human_idx: humanIdx,
-      states: f32ToBin(states),
-      inputs: f32ToBin(inputs),
-      guesses: [],
+      tick_hz,
+      human_idx: end.human_idx,
+      states: f32ToBin(this.states.slice(0, ticks * n_sheep * STATE_STRIDE)),
+      inputs: f32ToBin(this.inputs.slice(0, ticks * INPUT_STRIDE)),
+      guesses: this.guesses.filter((g) => g.tick < ticks),
     };
   }
 }

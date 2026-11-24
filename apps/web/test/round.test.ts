@@ -1,24 +1,41 @@
 import { describe, expect, it } from "vitest";
 import {
-  INPUT_STRIDE, type RoundUpload, STATE_STRIDE, TICK_HZ, decodeAny, encode, f32ToBin, uploadInputs, uploadStates,
+  type AiGuess, INPUT_STRIDE, type RoundEnd, type RoundStart, STATE_STRIDE, TICK_HZ, decodeAny, encode, f32ToBin,
+  uploadInputs, uploadStates,
 } from "@sheep/protocol";
 import { type Intent, SIM_VERSION, Sim } from "@sheep/sim";
 import { Bot } from "../src/game/bot";
-import { BOT_ALL, BOT_SOME, LocalRound, RoundRecorder, type RoundInfo, uploadFileName } from "../src/game/round";
+import { BOT_ALL, BOT_SOME, RoundRecorder, uploadFileName } from "../src/game/round";
 
-const INFO: RoundInfo = { matchId: "web-test", roundNo: 3, seed: 0xc0ffee, n: 30, humanIdx: 11, maxTicks: 400 };
+const N = 30;
+const HUMAN = 11;
+const START: RoundStart = {
+  type: "round_start", match_id: "abc123", round_no: 3, seed: 0xc0ffee, n_sheep: N, tick_hz: TICK_HZ, max_ticks: 400,
+  guesser_mode: "pretrained", human_idx: HUMAN,
+};
 
-/** Plays `ticks` ticks with a mix of keyboard-like intents and the Bot, like a real session. */
-function play(info: RoundInfo, ticks: number, botFrom = Infinity): LocalRound {
-  const round = new LocalRound(info);
+const endAt = (end_tick: number, reason: RoundEnd["reason"] = "timeout"): RoundEnd => ({
+  type: "round_end", round_no: 3, end_tick, reason, human_idx: HUMAN, human_guess: null, ai_guess: null,
+});
+
+const guess = (tick: number, idx: number): AiGuess => {
+  const probs = new Float32Array(N);
+  probs[idx] = 1;
+  return { type: "ai_guess", tick, n_sheep: N, probs: f32ToBin(probs), final: false };
+};
+
+/** Plays `ticks` ticks of keyboard-like intents, with the Bot from tick `botFrom` on. */
+function play(ticks: number, botFrom = Infinity): RoundRecorder {
+  const sim = new Sim(START.seed, N, HUMAN);
+  const rec = new RoundRecorder(START);
   const bot = new Bot(7);
   const keys: Intent[] = [{ mx: 1, my: 0 }, { mx: 1, my: 1 }, { mx: 0, my: 0 }, { mx: -1, my: 0 }, { mx: 0, my: -1 }];
   for (let t = 0; t < ticks; t++) {
     const byBot = t >= botFrom;
-    const intent = byBot ? bot.intent(round.tick, round.sim.state, info.humanIdx) : keys[Math.floor(t / 25) % keys.length];
-    round.step(intent, byBot);
+    const intent = byBot ? bot.intent(sim.tick, sim.state, HUMAN) : keys[Math.floor(t / 25) % keys.length];
+    rec.record(intent, sim.step(intent), byBot);
   }
-  return round;
+  return rec;
 }
 
 /**
@@ -44,55 +61,54 @@ function datagenProblem(bytes: Uint8Array): string | null {
   return null;
 }
 
-describe("LocalRound upload", () => {
+describe("RoundRecorder", () => {
   it("replays byte for byte, as apps/datagen requires", () => {
-    const upload = play(INFO, 400).toUpload()!;
-    expect(datagenProblem(encode(upload))).toBeNull();
+    expect(datagenProblem(encode(play(400).toUpload(endAt(400))!))).toBeNull();
   });
 
-  it("still replays when the round was ended early and the bot drove part of it", () => {
-    const round = play(INFO, 230, 120);
-    round.end();
-    expect(round.done).toBe(true);
-    const upload = round.toUpload()!;
-    expect(upload.n_ticks).toBe(230);
-    expect(datagenProblem(encode(upload))).toBeNull();
+  it("cuts ticks played after the server ended the round, and still replays", () => {
+    const u = play(234, 120).toUpload(endAt(230, "guess"))!;
+    expect(u.n_ticks).toBe(230);
+    expect(datagenProblem(encode(u))).toBeNull();
   });
 
-  it("fills the header from the round", () => {
-    const u = play(INFO, 50).toUpload()!;
-    expect(u).toMatchObject<Partial<RoundUpload>>({
+  it("fills the header from round_start and round_end", () => {
+    const u = play(50).toUpload(endAt(50))!;
+    expect(u).toMatchObject({
       type: "round_upload", source: "live", sim_version: SIM_VERSION, tick_hz: TICK_HZ, bot: null,
-      match_id: "web-test", round_no: 3, seed: 0xc0ffee, n_sheep: 30, n_ticks: 50, human_idx: 11, guesses: [],
+      match_id: "abc123", round_no: 3, seed: 0xc0ffee, n_sheep: N, n_ticks: 50, human_idx: HUMAN, guesses: [],
     });
-    expect(uploadFileName(u)).toBe("web-test-r3.msgpack");
+    expect(uploadFileName(u)).toBe("abc123-r3.msgpack");
   });
 
   it("stores the state after each step, not the spawn state", () => {
-    const round = new LocalRound(INFO);
-    const after = round.step({ mx: 1, my: 0 });
-    const states = uploadStates(round.toUpload()!);
-    expect(Array.from(states.subarray(0, INFO.n * STATE_STRIDE))).toEqual(Array.from(after));
+    const after = new Sim(START.seed, N, HUMAN).step({ mx: 1, my: 0 });
+    const states = uploadStates(play(1).toUpload(endAt(1))!);
+    expect(Array.from(states)).toEqual(Array.from(after));
   });
 
-  it("tags bot-driven rounds", () => {
-    expect(play(INFO, 60, 0).toUpload()!.bot).toBe(BOT_ALL);
-    expect(play(INFO, 60, 30).toUpload()!.bot).toBe(BOT_SOME);
+  it("keeps the AI's guesses inside the round", () => {
+    const rec = play(60);
+    rec.recordGuess(guess(20, 4));
+    rec.recordGuess(guess(40, HUMAN));
+    const all = [{ tick: 20, sheep_idx: 4, by: "ai" }, { tick: 40, sheep_idx: HUMAN, by: "ai" }];
+    expect(rec.toUpload(endAt(41, "guess"))!.guesses).toEqual(all);
+    expect(rec.toUpload(endAt(30))!.guesses).toEqual(all.slice(0, 1));
   });
 
-  it("ends at maxTicks and refuses more steps", () => {
-    const round = play({ ...INFO, maxTicks: 20 }, 20);
-    expect(round.done).toBe(true);
-    expect(() => round.step({ mx: 0, my: 0 })).toThrow();
+  it("tags bot-driven rounds, counting only ticks inside the round", () => {
+    expect(play(60, 0).toUpload(endAt(60))!.bot).toBe(BOT_ALL);
+    expect(play(60, 30).toUpload(endAt(60))!.bot).toBe(BOT_SOME);
+    expect(play(60, 30).toUpload(endAt(30))!.bot).toBeNull();
   });
 
-  it("has nothing to upload before the first tick", () => {
-    expect(new LocalRound(INFO).toUpload()).toBeNull();
+  it("refuses ticks past max_ticks and states of the wrong size", () => {
+    const rec = play(400);
+    expect(() => rec.record({ mx: 0, my: 0 }, new Float32Array(N * STATE_STRIDE))).toThrow(RangeError);
+    expect(() => new RoundRecorder(START).record({ mx: 0, my: 0 }, new Float32Array(5))).toThrow(RangeError);
   });
-});
 
-describe("RoundRecorder", () => {
-  it("rejects a state of the wrong size", () => {
-    expect(() => new RoundRecorder(3, 10).record({ mx: 0, my: 0 }, new Float32Array(5))).toThrow(RangeError);
+  it("has nothing to upload without a tick", () => {
+    expect(new RoundRecorder(START).toUpload(endAt(0))).toBeNull();
   });
 });

@@ -59,7 +59,7 @@ export class DebugOverlay {
       `guesser ${info.guesser}`,
       `fps     ${info.fps.toFixed(0)}`,
       "",
-      "WASD move  B bot/player  G guesser  Enter end round  R new round  F3 hide",
+      "WASD move   B bot/player   F3 hide",
     ]);
   }
 }

@@ -1,25 +1,22 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 
 const pkg = (p: string) => fileURLToPath(new URL(`../../packages/${p}`, import.meta.url));
 
-// Game server for `vite dev`. The browser calls same-origin paths and Vite forwards them, so the
-// server needs no CORS setup. Override with SHEEP_SERVER=http://host:port.
-const server = process.env.SHEEP_SERVER ?? "http://localhost:8000";
+export default defineConfig(({ mode }) => {
+  // `vite dev` forwards uploads to the same server the WebSocket uses, so the server needs no CORS setup.
+  const env = loadEnv(mode, fileURLToPath(new URL(".", import.meta.url)));
+  const ws = new URL(env.VITE_WS_URL ?? "ws://localhost:8000/ws");
+  const server = `${ws.protocol === "wss:" ? "https" : "http"}://${ws.host}`;
 
-export default defineConfig({
-  resolve: {
-    alias: {
-      "@sheep/protocol": pkg("protocol/ts/src/index.ts"),
-      "@sheep/sim": pkg("sim/src/index.ts"),
-      "@sheep/client": pkg("client/src/index.ts"),
+  return {
+    resolve: {
+      alias: {
+        "@sheep/protocol": pkg("protocol/ts/src/index.ts"),
+        "@sheep/sim": pkg("sim/src/index.ts"),
+        "@sheep/client": pkg("client/src/index.ts"),
+      },
     },
-  },
-  server: {
-    proxy: {
-      "/rounds": server,
-      "/health": server,
-      "/ws": { target: server.replace(/^http/, "ws"), ws: true },
-    },
-  },
+    server: { proxy: { "/rounds": server } },
+  };
 });

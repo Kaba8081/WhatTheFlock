@@ -5,7 +5,7 @@ import type { UploadResult } from "./uploadTask";
 
 /**
  * Same origin by default: in dev, Vite proxies `/rounds` to the game server (see vite.config.ts), so the
- * browser never makes a cross-origin call. Set VITE_API_URL to talk to a server elsewhere.
+ * browser never makes a cross-origin call. VITE_API_URL talks to a server directly, which then needs CORS.
  */
 const api = new ApiClient(import.meta.env.VITE_API_URL ?? window.location.origin);
 

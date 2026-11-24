@@ -95,6 +95,13 @@ class Guess(BaseModel):
     sheep_idx: Annotated[int, Field(ge=0, le=65535)]
 
 
+class PlayAgain(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["play_again"] = "play_again"
+
+
 class AiGuess(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -166,6 +173,7 @@ class SheepProtocol(
         | State
         | Inputs
         | Guess
+        | PlayAgain
         | Welcome
         | ServerError
         | RoundStart
@@ -179,6 +187,7 @@ class SheepProtocol(
         | State
         | Inputs
         | Guess
+        | PlayAgain
         | Welcome
         | ServerError
         | RoundStart

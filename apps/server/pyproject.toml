@@ -1,7 +1,7 @@
 [project]
-name = "api"
+name = "sheep-server"
 version = "0.1.0"
-description = "Add your description here"
+description = "FastAPI game server for WhatTheFlock"
 readme = "README.md"
 authors = [
     { name = "kaba8081", email = "kaba8081@gmail.com" }
@@ -9,11 +9,10 @@ authors = [
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.162.2",
+    "pyyaml>=6.0",
+    "sheep-protocol",
     "uvicorn[standard]>=0.54.0",
 ]
-
-[project.scripts]
-api = "api:main"
 
 [build-system]
 requires = ["uv_build>=0.12.21,<0.13.0"]
@@ -24,3 +23,6 @@ dev = [
     "httpx2>=2.16.0",
     "pytest>=9.2.0",
 ]
+
+[tool.uv.sources]
+sheep-protocol = { workspace = true }

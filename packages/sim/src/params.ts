@@ -1,12 +1,9 @@
-import { ARENA_H, ARENA_W, TICK_HZ } from "@sheep/protocol";
-
-/** Increase on ANY change to movement rules or constants in this package. */
-export const SIM_VERSION = 1;
+import { ARENA_H, ARENA_W, SIM_VERSION, TICK_HZ } from "@sheep/protocol";
 
 /** Fixed timestep in seconds. Never step with a variable frame delta. */
 export const DT = 1 / TICK_HZ;
 
-export { ARENA_H, ARENA_W };
+export { ARENA_H, ARENA_W, SIM_VERSION };
 
 // Units: world units and seconds.
 export const MAX_SPEED = 140;

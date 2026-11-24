@@ -4,6 +4,7 @@ import {
   makeInputs,
   makeState,
   PROTOCOL_VERSION,
+  SIM_VERSION,
   ProtocolError,
   type Role,
   type ServerError,
@@ -22,15 +23,17 @@ export interface ConnectOptions {
   role: Role;
   room: string;
   clientId: string;
-  simVersion?: number; // Simulation version sent in `hello`. The server rejects a mismatch.
+  simVersion?: number; // Sent in `hello`. Defaults to SIM_VERSION. The server rejects a mismatch.
   handshakeTimeoutMs?: number;
-  WebSocket?: typeof WebSocket; // Simulation version sent in `hello`. The server rejects a mismatch.
+  WebSocket?: typeof WebSocket; // WebSocket implementation. Defaults to the global one (tests pass `ws`).
 }
 
 /** The server answered `hello` with a fatal `error` frame. */
 export class ServerErrorException extends Error {
-  constructor(readonly error: ServerError) {
+  readonly error: ServerError;
+  constructor(error: ServerError) {
     super(`${error.code}: ${error.message}`);
+    this.error = error;
   }
 }
 
@@ -43,10 +46,12 @@ export class SheepClient {
   private handlers = new Map<ServerType, Set<(msg: any) => void>>();
   private closeHandlers = new Set<(info: CloseInfo) => void>();
 
-  private constructor(
-    private ws: WebSocket,
-    readonly welcome: Welcome,
-  ) {
+  private ws: WebSocket;
+  readonly welcome: Welcome;
+
+  private constructor(ws: WebSocket, welcome: Welcome) {
+    this.ws = ws;
+    this.welcome = welcome;
     ws.onerror = null;
     ws.onmessage = (e) => this.dispatch(e.data);
     ws.onclose = (e) => this.closeHandlers.forEach((h) => h({ code: e.code, reason: e.reason }));
@@ -73,7 +78,7 @@ export class SheepClient {
           encode({
             type: "hello",
             protocol_version: PROTOCOL_VERSION,
-            sim_version: opts.simVersion ?? 1,
+            sim_version: opts.simVersion ?? SIM_VERSION,
             role: opts.role,
             room: opts.room,
             client_id: opts.clientId,
@@ -119,6 +124,12 @@ export class SheepClient {
   sendInputs(startTick: number, moves: Float32Array): void {
     this.requireRole("sheep", "sendInputs");
     this.ws.send(encode(makeInputs(startTick, moves)));
+  }
+
+  /** Sheep only. After `round_end`: ask for the next round of the same match. */
+  sendPlayAgain(): void {
+    this.requireRole("sheep", "sendPlayAgain");
+    this.ws.send(encode({ type: "play_again" }));
   }
 
   /** Guesser only. */

@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
-import { LocalRound } from "../src/game/round";
+import { RoundRecorder } from "../src/game/round";
 import { type UploadResult, UploadTask } from "../src/game/uploadTask";
 
 function makeUpload() {
-  const round = new LocalRound({ matchId: "web-test", roundNo: 0, seed: 1, n: 5, humanIdx: 2, maxTicks: 10 });
-  round.step({ mx: 1, my: 0 });
-  return round.toUpload()!;
+  const rec = new RoundRecorder({
+    type: "round_start", match_id: "m", round_no: 0, seed: 1, n_sheep: 5, tick_hz: 20, max_ticks: 10,
+    guesser_mode: "pretrained", human_idx: 2,
+  });
+  rec.record({ mx: 1, my: 0 }, new Float32Array(5 * 4));
+  return rec.toUpload({
+    type: "round_end", round_no: 0, end_tick: 1, reason: "timeout", human_idx: 2, human_guess: null, ai_guess: null,
+  })!;
 }
 
 describe("UploadTask", () => {
