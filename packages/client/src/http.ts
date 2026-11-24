@@ -1,22 +1,22 @@
 import { encode, type RoundUpload } from "@sheep/protocol";
 
 export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly body: string,
-  ) {
+  readonly status: number;
+  readonly body: string;
+  constructor(status: number, body: string) {
     super(`HTTP ${status}: ${body}`);
+    this.status = status;
+    this.body = body;
   }
 }
 
 /** Plain HTTP endpoints of the game server. */
 export class ApiClient {
   private base: string;
+  private fetchFn: typeof fetch;
 
-  constructor(
-    baseUrl: string,
-    private fetchFn: typeof fetch = (...args) => globalThis.fetch(...args),
-  ) {
+  constructor(baseUrl: string, fetchFn: typeof fetch = (...args) => globalThis.fetch(...args)) {
+    this.fetchFn = fetchFn;
     this.base = baseUrl.replace(/\/+$/, "");
   }
 

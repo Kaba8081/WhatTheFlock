@@ -30,8 +30,10 @@ export interface ConnectOptions {
 
 /** The server answered `hello` with a fatal `error` frame. */
 export class ServerErrorException extends Error {
-  constructor(readonly error: ServerError) {
+  readonly error: ServerError;
+  constructor(error: ServerError) {
     super(`${error.code}: ${error.message}`);
+    this.error = error;
   }
 }
 
@@ -44,10 +46,12 @@ export class SheepClient {
   private handlers = new Map<ServerType, Set<(msg: any) => void>>();
   private closeHandlers = new Set<(info: CloseInfo) => void>();
 
-  private constructor(
-    private ws: WebSocket,
-    readonly welcome: Welcome,
-  ) {
+  private ws: WebSocket;
+  readonly welcome: Welcome;
+
+  private constructor(ws: WebSocket, welcome: Welcome) {
+    this.ws = ws;
+    this.welcome = welcome;
     ws.onerror = null;
     ws.onmessage = (e) => this.dispatch(e.data);
     ws.onclose = (e) => this.closeHandlers.forEach((h) => h({ code: e.code, reason: e.reason }));
