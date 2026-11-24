@@ -4,7 +4,8 @@ from dataclasses import dataclass, field
 from typing import Literal
 from uuid import uuid4
 
-from sheep_protocol import TICK_HZ, RoundStart, Welcome
+import numpy as np
+from sheep_protocol import TICK_HZ, RoundEnd, RoundStart, Welcome
 
 Role = Literal["sheep", "guesser"]
 
@@ -43,3 +44,12 @@ class Round:
             guesser_mode=self.guesser_mode,
             human_idx=self.human_idx if role == "sheep" else None,
         )
+
+
+@dataclass(frozen=True)
+class FinishedRound:
+    """What dynamic mode learns from: the flock's states and the label (`rnd.human_idx`)."""
+
+    rnd: Round
+    states: np.ndarray  # [end_tick, n_sheep, 4]
+    end: RoundEnd
