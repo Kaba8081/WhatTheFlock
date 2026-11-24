@@ -1,5 +1,6 @@
 import { SheepClient } from "@sheep/client";
 import type { RoundStart } from "@sheep/protocol";
+import { guesserSelection } from "../game/guesserChoice";
 
 const WS_URL: string = import.meta.env.VITE_WS_URL ?? "ws://localhost:8000/ws";
 const ROOM = "solo"; // TODO: rooms
@@ -42,7 +43,8 @@ export async function joinRound(): Promise<RoundInit> {
     url: WS_URL,
     role: "sheep",
     room: ROOM,
-    clientId: CLIENT_ID
+    clientId: CLIENT_ID,
+    guesserMode: guesserSelection.current,
   });
 
   try {

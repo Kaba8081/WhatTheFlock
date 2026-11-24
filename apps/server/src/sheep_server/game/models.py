@@ -8,6 +8,7 @@ import numpy as np
 from sheep_protocol import TICK_HZ, RoundEnd, RoundStart, Welcome
 
 Role = Literal["sheep", "guesser"]
+GuesserMode = Literal["human", "random", "pretrained", "dynamic"]
 
 
 @dataclass(frozen=True)
@@ -30,7 +31,7 @@ class Round:
     seed: int
     n_sheep: int
     max_ticks: int
-    guesser_mode: Literal["human", "pretrained", "dynamic"]
+    guesser_mode: GuesserMode
     human_idx: int
 
     def start_for(self, role: Role) -> RoundStart:

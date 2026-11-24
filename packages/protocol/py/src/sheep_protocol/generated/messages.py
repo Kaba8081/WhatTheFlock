@@ -18,6 +18,12 @@ class Hello(BaseModel):
     role: Literal["sheep", "guesser"]
     room: Annotated[str, Field(max_length=32, min_length=1)]
     client_id: Annotated[str, Field(max_length=64, min_length=1)]
+    guesser_mode: Annotated[
+        Literal["human", "random", "pretrained", "dynamic"] | None,
+        Field(
+            description="Guesser the sheep player asks for. Absent or null = server default. round_start.guesser_mode says what is really used."
+        ),
+    ] = None
 
 
 class Welcome(BaseModel):
@@ -58,7 +64,7 @@ class RoundStart(BaseModel):
     n_sheep: Annotated[int, Field(ge=2, le=1024)]
     tick_hz: Annotated[int, Field(ge=1)]
     max_ticks: Annotated[int, Field(ge=0, le=4294967295)]
-    guesser_mode: Literal["human", "pretrained", "dynamic"]
+    guesser_mode: Literal["human", "random", "pretrained", "dynamic"]
     human_idx: Annotated[int | None, Field(ge=0, le=65535)]
 
 
@@ -100,6 +106,12 @@ class PlayAgain(BaseModel):
         extra="forbid",
     )
     type: Literal["play_again"] = "play_again"
+    guesser_mode: Annotated[
+        Literal["human", "random", "pretrained", "dynamic"] | None,
+        Field(
+            description="Guesser the sheep player asks for in the next round. Absent or null = no change."
+        ),
+    ] = None
 
 
 class AiGuess(BaseModel):

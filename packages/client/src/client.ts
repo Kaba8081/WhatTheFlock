@@ -6,6 +6,7 @@ import {
   PROTOCOL_VERSION,
   SIM_VERSION,
   ProtocolError,
+  type GuesserMode,
   type Role,
   type ServerError,
   type ServerMessage,
@@ -23,6 +24,7 @@ export interface ConnectOptions {
   role: Role;
   room: string;
   clientId: string;
+  guesserMode?: GuesserMode; // Sheep only: the guesser to ask for. The server may use another, see `round_start`.
   simVersion?: number; // Sent in `hello`. Defaults to SIM_VERSION. The server rejects a mismatch.
   handshakeTimeoutMs?: number;
   WebSocket?: typeof WebSocket; // WebSocket implementation. Defaults to the global one (tests pass `ws`).
@@ -82,6 +84,7 @@ export class SheepClient {
             role: opts.role,
             room: opts.room,
             client_id: opts.clientId,
+            guesser_mode: opts.guesserMode,
           }),
         );
       ws.onerror = () => fail(new Error(`cannot connect to ${opts.url}`));
@@ -126,10 +129,10 @@ export class SheepClient {
     this.ws.send(encode(makeInputs(startTick, moves)));
   }
 
-  /** Sheep only. After `round_end`: ask for the next round of the same match. */
-  sendPlayAgain(): void {
+  /** Sheep only. After `round_end`: ask for the next round of the same match, optionally with another guesser. */
+  sendPlayAgain(guesserMode?: GuesserMode): void {
     this.requireRole("sheep", "sendPlayAgain");
-    this.ws.send(encode({ type: "play_again" }));
+    this.ws.send(encode({ type: "play_again", guesser_mode: guesserMode }));
   }
 
   /** Guesser only. */

@@ -1,6 +1,11 @@
 """AI guessers. `start_round` is where per-round state resets."""
 
+import logging
 import random
+
+from .models import GuesserMode
+
+logger = logging.getLogger(__name__)
 
 
 class RandomGuesser:
@@ -15,3 +20,15 @@ class RandomGuesser:
 
     def pick(self) -> int:
         return self.untried.pop(self.rng.randrange(len(self.untried)))
+
+
+# Modes this server can play. "pretrained" and "dynamic" join here once they exist.
+GUESSERS: dict[GuesserMode, type[RandomGuesser]] = {"random": RandomGuesser}
+
+
+def make_guesser(requested: GuesserMode) -> tuple[GuesserMode, RandomGuesser]:
+    """The guesser for `requested`, and the mode really used: "random" if it is not available."""
+    mode: GuesserMode = requested if requested in GUESSERS else "random"
+    if mode != requested:
+        logger.warning("guesser %r is not available, using %r", requested, mode)
+    return mode, GUESSERS[mode]()

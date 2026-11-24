@@ -6,11 +6,14 @@ import { Bot } from "../game/bot";
 import { DebugOverlay } from "../game/debug";
 import { type IntentSource, Player } from "../game/input";
 import { FixedLoop, interpolate } from "../game/loop";
+import { RoundRecorder } from "../game/round";
 import { createField, ensureTextures, SHEEP_KEY } from "../game/textures";
 import { type ResultData } from "./ResultScene";
 import { showError, type RoundInit } from "../net/session";
 import { RoundStream } from "../net/stream";
 import { pickedSheep } from "../game/guess";
+import { uploadRound } from "../game/upload";
+import { UploadTask } from "../game/uploadTask";
 
 /** Below this speed a sheep keeps its last drawn rotation instead of snapping to an arbitrary one. */
 const MIN_TURN_SPEED = 1;
@@ -19,13 +22,14 @@ const GUESSED_TINT = 0xff5555; // sheep the AI already tried
 
 /**
  * One round for the sheep player. `seed`, `n_sheep` and `human_idx` come from the server's `round_start`.
- * R reconnects for a new match.
+ * Every tick is streamed to the server and recorded; the recording is uploaded from the result screen.
  */
 export class SheepScene extends Phaser.Scene {
   private sim!: Sim;
   private client!: SheepClient;
   private round!: RoundStart;
   private stream!: RoundStream;
+  private recorder!: RoundRecorder;
   private ended = false;
   private offClose: () => void = () => { };
   private seed = 0;
@@ -71,6 +75,7 @@ export class SheepScene extends Phaser.Scene {
     this.bot = new Bot(this.seed ^ 0xb07);
     this.driver = this.player;
     this.stream = new RoundStream(this.client, this.round.max_ticks);
+    this.recorder = new RoundRecorder(this.round);
 
     ensureTextures(this);
     createField(this, this.seed);
@@ -83,9 +88,13 @@ export class SheepScene extends Phaser.Scene {
     });
     const offEnd = this.client.on("round_end", (end) => {
       this.ended = true;
-      this.scene.start("ResultScene", { client: this.client, end } satisfies ResultData);
+      // An aborted round is not a finished episode: the server drops it too.
+      const upload = end.reason === "abort" ? null : this.recorder.toUpload(end);
+      const task = upload && new UploadTask(upload, uploadRound);
+      this.scene.start("ResultScene", { client: this.client, end, mode: this.round.guesser_mode, task } satisfies ResultData);
     });
     const offGuess = this.client.on("ai_guess", (m) => {
+      this.recorder.recordGuess(m);
       this.sprites[pickedSheep(m)]?.setTint(GUESSED_TINT);
     });
 
@@ -121,7 +130,7 @@ export class SheepScene extends Phaser.Scene {
 
     this.stream.push(tick, state, intent);
     this.prev = state;
-    this.sim.step(intent);
+    this.recorder.record(intent, this.sim.step(intent), this.driver === this.bot);
   }
 
   private draw(alpha: number): void {
@@ -140,9 +149,13 @@ export class SheepScene extends Phaser.Scene {
     this.debug.update(
       {
         tick: this.sim.tick,
+        maxTicks: this.round.max_ticks,
         seed: this.seed,
         n: this.nSheep,
         humanIdx: this.humanIdx,
+        matchId: this.round.match_id,
+        roundNo: this.round.round_no,
+        guesser: this.round.guesser_mode,
         driver: this.driver.name,
         fps: this.game.loop.actualFps
       },

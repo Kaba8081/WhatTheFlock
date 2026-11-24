@@ -43,7 +43,7 @@ export function f32ToBin(a: Float32Array): Uint8Array {
 export function binToF32(b: Uint8Array): Float32Array {
   if (b.byteLength % 4 !== 0) throw new ProtocolError(`bin length ${b.byteLength} is not a multiple of 4`);
   if (b.byteOffset % 4 === 0) return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4);
-  return new Float32Array(b.slice().buffer);
+  return new Float32Array(new Uint8Array(b).buffer);
 }
 
 // ---------- encode ----------

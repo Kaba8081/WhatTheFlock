@@ -41,6 +41,12 @@ describe("float32 bins", () => {
     buf.set(new Uint8Array(new Float32Array([1.5, -2]).buffer), 1);
     expect(Array.from(binToF32(buf.subarray(1)))).toEqual([1.5, -2]);
   });
+
+  it("handles unaligned bin offsets in a Node Buffer, where slice() is a view", () => {
+    const buf = Buffer.alloc(12);
+    buf.set(new Uint8Array(new Float32Array([1.5, -2]).buffer), 1);
+    expect(Array.from(binToF32(buf.subarray(1, 9)))).toEqual([1.5, -2]);
+  });
 });
 
 describe("rejects bad input", () => {

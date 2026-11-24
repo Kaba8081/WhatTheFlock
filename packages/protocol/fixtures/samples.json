@@ -6,7 +6,8 @@
     "sim_version": 1,
     "role": "sheep",
     "room": "ABCD",
-    "client_id": "c-123"
+    "client_id": "c-123",
+    "guesser_mode": "random"
   },
   "welcome": {
     "type": "welcome",
@@ -59,7 +60,7 @@
     "data": { "$f32": [0.5, -0.5, 1.0, 0.0] }
   },
   "guess": { "type": "guess", "tick": 123, "sheep_idx": 2 },
-  "play_again": { "type": "play_again" },
+  "play_again": { "type": "play_again", "guesser_mode": "dynamic" },
   "ai_guess": {
     "type": "ai_guess",
     "tick": 140,

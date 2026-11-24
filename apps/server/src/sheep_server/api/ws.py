@@ -14,8 +14,9 @@ from sheep_protocol import (
 
 from sheep_server import settings
 from sheep_server.game.match import Match
-from sheep_server.game.models import Player
+from sheep_server.game.models import GuesserMode, Player
 from sheep_server.game.round_run import RoundRun, StreamError
+from sheep_server.game.uploads import played_rounds
 from sheep_server.net.frames import recv_frame, reject, send, warn
 from sheep_server.net.handshake import handshake
 
@@ -35,7 +36,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
         await send(ws, player.welcome())
 
         if player.role == "sheep":
-            await run_match(ws, player)
+            await run_match(ws, player, hello.guesser_mode)
         else:
             # TODO: relay state / guesses (rooms).
             while await recv_frame(ws) is not None:
@@ -45,9 +46,12 @@ async def ws_endpoint(ws: WebSocket) -> None:
         pass
 
 
-async def run_match(ws: WebSocket, player: Player) -> None:
+async def run_match(
+    ws: WebSocket, player: Player, guesser_mode: GuesserMode | None
+) -> None:
     """One match per socket: rounds repeat for as long as the client sends `play_again`."""
     match = Match()
+    match.request_guesser(guesser_mode)
     while True:
         rnd = match.next_round()
         await send(ws, rnd.start_for(player.role))
@@ -57,8 +61,10 @@ async def run_match(ws: WebSocket, player: Player) -> None:
             return
         match.finish_round(run, end)
         # After a guess the client may still have state/inputs in flight.
-        if not await wait_play_again(ws, drain_stream=end.reason == "guess"):
+        again = await wait_play_again(ws, drain_stream=end.reason == "guess")
+        if again is None:
             return
+        match.request_guesser(again.guesser_mode)
 
 
 async def stream_round(ws: WebSocket, run: RoundRun) -> RoundEnd | None:
@@ -95,29 +101,35 @@ async def stream_round(ws: WebSocket, run: RoundRun) -> RoundEnd | None:
             await reject(ws, "bad_message", str(e))
             return None
 
+        # Before sending: the client uploads the round as soon as it sees `round_end`.
+        if out and isinstance(out[-1], RoundEnd):
+            played_rounds.add(run.rnd, out[-1])
         for msg in out:
             await send(ws, msg)
         if out and isinstance(out[-1], RoundEnd):
             return out[-1]
 
 
-async def wait_play_again(ws: WebSocket, drain_stream: bool = False) -> bool:
+async def wait_play_again(
+    ws: WebSocket, drain_stream: bool = False
+) -> PlayAgain | None:
     """
+    The `play_again` message, None if the socket is finished.
     No timeout here: the player is reading the result screen.
     `drain_stream`: drop `state` / `inputs` frames the client sent before it saw `round_end`.
     """
     while True:
         data = await recv_frame(ws)
         if data is None:
-            return False
+            return None
         try:
             msg = decode_client(data)
         except ProtocolError as e:
             await reject(ws, "bad_message", f"invalid frame: {e}")
-            return False
+            return None
         if drain_stream and isinstance(msg, (State, Inputs)):
             continue
         if not isinstance(msg, PlayAgain):
             await reject(ws, "bad_message", f"expected play_again, got {msg.type}")
-            return False
-        return True
+            return None
+        return msg
