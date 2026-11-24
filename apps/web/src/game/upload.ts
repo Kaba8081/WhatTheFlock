@@ -1,14 +1,13 @@
 import { ApiClient, ApiError } from "@sheep/client";
 import { encode, type RoundUpload } from "@sheep/protocol";
 import { uploadFileName } from "./round";
+import type { UploadResult } from "./uploadTask";
 
 /**
  * Same origin by default: in dev, Vite proxies `/rounds` to the game server (see vite.config.ts), so the
  * browser never makes a cross-origin call. Set VITE_API_URL to talk to a server elsewhere.
  */
 const api = new ApiClient(import.meta.env.VITE_API_URL ?? window.location.origin);
-
-export type UploadResult = { ok: true } | { ok: false; reason: string };
 
 /** POST /rounds. Never throws: the caller shows the reason and offers the download instead. */
 export async function uploadRound(upload: RoundUpload): Promise<UploadResult> {

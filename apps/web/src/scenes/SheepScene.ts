@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { type RoundUpload, STATE_STRIDE, TICK_HZ } from "@sheep/protocol";
+import { STATE_STRIDE, TICK_HZ } from "@sheep/protocol";
 import { Bot } from "../game/bot";
 import { DebugOverlay } from "../game/debug";
 import { EndPanel } from "../game/endPanel";
@@ -8,6 +8,7 @@ import { FixedLoop, interpolate } from "../game/loop";
 import { AI_GUESSER_MODES, type AiGuesserMode, LocalRound, uploadFileName } from "../game/round";
 import { createField, ensureTextures, SHEEP_KEY } from "../game/textures";
 import { downloadRound, uploadRound } from "../game/upload";
+import { UploadTask } from "../game/uploadTask";
 
 const N_SHEEP = 30;
 /** Round length until the server decides it (SPEC §13 leaves it open). 1200 ticks = 60 s. */
@@ -38,8 +39,10 @@ type Phase = "playing" | "ended";
 export class SheepScene extends Phaser.Scene {
   private round!: LocalRound;
   private phase: Phase = "playing";
-  private upload: RoundUpload | null = null;
-  private uploading = false;
+  /** Set when the round ends with something to upload. */
+  private task: UploadTask | null = null;
+  /** Guesser this round started with. `G` only changes the next round. */
+  private roundGuesser: AiGuesserMode = AI_GUESSER_MODES[0];
   private loop!: FixedLoop;
   /** State before the last step. With `round.sim.state` it brackets the frame being drawn. */
   private prev!: Float32Array;
@@ -70,8 +73,8 @@ export class SheepScene extends Phaser.Scene {
       maxTicks: MAX_TICKS,
     });
     this.phase = "playing";
-    this.upload = null;
-    this.uploading = false;
+    this.task = null;
+    this.roundGuesser = this.guesserMode();
     this.loop = new FixedLoop(1000 / TICK_HZ);
     this.prev = this.round.sim.state;
     this.drawn = new Float32Array(this.prev.length);
@@ -130,39 +133,38 @@ export class SheepScene extends Phaser.Scene {
   private finish(): void {
     if (this.phase === "ended") return;
     this.phase = "ended";
-    this.upload = this.round.toUpload();
-    if (!this.upload) {
+    const upload = this.round.toUpload();
+    if (!upload) {
       this.endPanel.show(["Round over", "", "Nothing was recorded (0 ticks).", "", "R  new round"]);
       return;
     }
-    void this.send();
+    this.task = new UploadTask(upload, uploadRound);
+    void this.send(this.task);
   }
 
-  private async send(): Promise<void> {
-    const upload = this.upload;
-    if (!upload || this.uploading) return;
-    this.uploading = true;
-    this.showEnd("Uploading…");
-    const result = await uploadRound(upload);
+  private async send(task: UploadTask): Promise<void> {
+    const run = task.run();
+    this.showEnd(); // "Uploading…"
+    await run;
     // The player may have started a new round while the request was in flight.
-    if (this.upload !== upload || !this.scene.isActive()) return;
-    this.uploading = false;
-    this.showEnd(result.ok ? "Uploaded to the server." : `Upload failed: ${result.reason}`, !result.ok);
+    if (this.task === task && this.scene.isActive()) this.showEnd();
   }
 
-  private showEnd(status: string, failed = false): void {
-    const u = this.upload;
-    if (!u) return;
+  /** Redraws the end panel from the current state, so no key press can hide the upload result. */
+  private showEnd(): void {
+    const task = this.task;
+    if (!task) return;
+    const u = task.upload;
     this.endPanel.show([
       "Round over",
       "",
       `${u.n_ticks} ticks (${(u.n_ticks / TICK_HZ).toFixed(1)} s)  ·  ${uploadFileName(u)}`,
       u.bot ? `driven by bot (${u.bot}): not human data` : "driven by you",
-      `AI guesser: ${this.guesserMode()}`,
+      `AI guesser: ${this.guesserLabel()}`,
       "",
-      status,
+      task.message,
       "",
-      failed ? "U  retry upload    F  download file    R  new round" : "F  download file    R  new round",
+      `${task.canRetry ? "U  retry upload    " : ""}F  download file    G  guesser    R  new round`,
     ]);
   }
 
@@ -183,7 +185,7 @@ export class SheepScene extends Phaser.Scene {
     this.debug.update(
       {
         tick: this.round.tick, maxTicks, seed, n, humanIdx, matchId, roundNo,
-        driver: this.driver.name, guesser: this.guesserMode(), fps: this.game.loop.actualFps,
+        driver: this.driver.name, guesser: this.guesserLabel(), fps: this.game.loop.actualFps,
       },
       s[h],
       s[h + 1],
@@ -208,8 +210,14 @@ export class SheepScene extends Phaser.Scene {
     return no;
   }
 
+  /** Guesser picked with `G`: used from the next round on. */
   private guesserMode(): AiGuesserMode {
     return (this.registry.get(REG_GUESSER) as AiGuesserMode | undefined) ?? AI_GUESSER_MODES[0];
+  }
+
+  private guesserLabel(): string {
+    const next = this.guesserMode();
+    return next === this.roundGuesser ? next : `${this.roundGuesser} (next round: ${next})`;
   }
 
   // ---------- keys ----------
@@ -226,7 +234,7 @@ export class SheepScene extends Phaser.Scene {
   private onCycleGuesser(): void {
     const i = AI_GUESSER_MODES.indexOf(this.guesserMode());
     this.registry.set(REG_GUESSER, AI_GUESSER_MODES[(i + 1) % AI_GUESSER_MODES.length]);
-    if (this.phase === "ended" && !this.uploading) this.showEnd("Guesser changed: applies to the next round.");
+    this.showEnd();
   }
 
   private onEndRound(): void {
@@ -236,11 +244,11 @@ export class SheepScene extends Phaser.Scene {
   }
 
   private onRetryUpload(): void {
-    if (this.phase === "ended") void this.send();
+    if (this.task?.canRetry) void this.send(this.task);
   }
 
   private onDownload(): void {
-    if (this.phase === "ended" && this.upload) downloadRound(this.upload);
+    if (this.task) downloadRound(this.task.upload);
   }
 
   private onRestart(): void {
