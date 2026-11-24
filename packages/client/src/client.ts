@@ -126,6 +126,12 @@ export class SheepClient {
     this.ws.send(encode(makeInputs(startTick, moves)));
   }
 
+  /** Sheep only. After `round_end`: ask for the next round of the same match. */
+  sendPlayAgain(): void {
+    this.requireRole("sheep", "sendPlayAgain");
+    this.ws.send(encode({ type: "play_again" }));
+  }
+
   /** Guesser only. */
   sendGuess(tick: number, sheepIdx: number): void {
     this.requireRole("guesser", "sendGuess");

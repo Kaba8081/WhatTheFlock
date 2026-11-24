@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import { ARENA_H, ARENA_W } from "@sheep/sim";
 import { joinRound, showError } from "./net/session";
 import { SheepScene } from "./scenes/SheepScene";
+import { ResultScene } from "./scenes/ResultScene";
 
 joinRound().then((init) => {
   const game = new Phaser.Game({
@@ -16,5 +17,7 @@ joinRound().then((init) => {
     },
     scene: [],
   });
+
   game.scene.add("SheepScene", SheepScene, true, init);
+  game.scene.add("ResultScene", ResultScene);
 }, showError);
