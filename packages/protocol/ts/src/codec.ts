@@ -19,12 +19,12 @@ if (new Uint8Array(new Uint16Array([1]).buffer)[0] !== 1) {
   throw new Error("@sheep/protocol requires a little-endian platform");
 }
 
-export class ProtocolError extends globalThis.Error {}
+export class ProtocolError extends globalThis.Error { }
 
 const encoder = new Encoder({ ignoreUndefined: true });
 const decoder = new Decoder();
 
-const CLIENT_TYPES = new Set(["hello", "state", "inputs", "guess"]);
+const CLIENT_TYPES = new Set(["hello", "state", "inputs", "guess", "play_again"]);
 const SERVER_TYPES = new Set(["welcome", "error", "round_start", "state", "ai_guess", "round_end"]);
 const ALL_TYPES = new Set([...CLIENT_TYPES, ...SERVER_TYPES, "round_upload"]);
 

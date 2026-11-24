@@ -8,7 +8,7 @@ Decoding validates with the generated Pydantic models in *strict* mode
 
 from __future__ import annotations
 
-from typing import Mapping
+from typing import Mapping, cast
 
 import msgpack
 import numpy as np
@@ -20,6 +20,7 @@ from .generated.messages import (
     Guess,
     Hello,
     Inputs,
+    PlayAgain,
     RoundEnd,
     RoundStart,
     RoundUpload,
@@ -30,12 +31,12 @@ from .generated.messages import (
 
 F32LE = np.dtype("<f4")
 
-ClientMessage = Hello | State | Inputs | Guess
+ClientMessage = Hello | State | Inputs | Guess | PlayAgain
 ServerMessage = Welcome | ServerError | RoundStart | State | AiGuess | RoundEnd
 AnyMessage = ClientMessage | ServerMessage | RoundUpload
 
 CLIENT_TYPES: Mapping[str, type[BaseModel]] = {
-    "hello": Hello, "state": State, "inputs": Inputs, "guess": Guess,
+    "hello": Hello, "state": State, "inputs": Inputs, "guess": Guess, "play_again": PlayAgain,
 }
 SERVER_TYPES: Mapping[str, type[BaseModel]] = {
     "welcome": Welcome, "error": ServerError, "round_start": RoundStart,
@@ -67,7 +68,7 @@ def bin_to_f32(b: bytes, shape: tuple[int, ...] | None = None) -> np.ndarray:
 
 def encode(msg: BaseModel) -> bytes:
     _check_layout(msg)
-    return msgpack.packb(msg.model_dump(), use_bin_type=True)
+    return cast(bytes, msgpack.packb(msg.model_dump(), use_bin_type=True))
 
 
 def _decode(buf: bytes, allowed: Mapping[str, type[BaseModel]]) -> BaseModel:
