@@ -10,10 +10,12 @@ import { createField, ensureTextures, SHEEP_KEY } from "../game/textures";
 import { type ResultData } from "./ResultScene";
 import { showError, type RoundInit } from "../net/session";
 import { RoundStream } from "../net/stream";
+import { pickedSheep } from "../game/guess";
 
 /** Below this speed a sheep keeps its last drawn rotation instead of snapping to an arbitrary one. */
 const MIN_TURN_SPEED = 1;
 const DEBUG_REGISTRY_KEY = "debugOverlay";
+const GUESSED_TINT = 0xff5555; // sheep the AI already tried
 
 /**
  * One round for the sheep player. `seed`, `n_sheep` and `human_idx` come from the server's `round_start`.
@@ -83,6 +85,9 @@ export class SheepScene extends Phaser.Scene {
       this.ended = true;
       this.scene.start("ResultScene", { client: this.client, end } satisfies ResultData);
     });
+    const offGuess = this.client.on("ai_guess", (m) => {
+      this.sprites[pickedSheep(m)]?.setTint(GUESSED_TINT);
+    });
 
     keyboard.addCapture("F3");
     keyboard.on("keydown-F3", this.onToggleDebug, this);
@@ -92,6 +97,7 @@ export class SheepScene extends Phaser.Scene {
       keyboard.off("keydown-B", this.onToggleDriver, this);
       this.offClose();
       offEnd();
+      offGuess();
     });
 
     this.draw(0);
