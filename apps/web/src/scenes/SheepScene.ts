@@ -8,6 +8,7 @@ import { type IntentSource, Player } from "../game/input";
 import { FixedLoop, interpolate } from "../game/loop";
 import { createField, ensureTextures, SHEEP_KEY } from "../game/textures";
 import { joinRound, showError, type RoundInit } from "../net/session";
+import { RoundStream } from "../net/stream";
 
 /** Below this speed a sheep keeps its last drawn rotation instead of snapping to an arbitrary one. */
 const MIN_TURN_SPEED = 1;
@@ -21,6 +22,7 @@ export class SheepScene extends Phaser.Scene {
   private sim!: Sim;
   private client!: SheepClient;
   private round!: RoundStart;
+  private stream!: RoundStream;
   private restarting = false;
   private offClose: () => void = () => { };
   private seed = 0;
@@ -65,6 +67,7 @@ export class SheepScene extends Phaser.Scene {
     this.player = new Player(keyboard);
     this.bot = new Bot(this.seed ^ 0xb07);
     this.driver = this.player;
+    this.stream = new RoundStream(this.client, this.round.max_ticks);
 
     ensureTextures(this);
     createField(this, this.seed);
@@ -95,9 +98,16 @@ export class SheepScene extends Phaser.Scene {
 
   /** One fixed 20 Hz step. The only place the sim advances. */
   private tick(): void {
+    const tick = this.sim.tick;
+    if (tick >= this.round.max_ticks)
+      return; // all ticks sent: wait for the server's round_end
+
     const state = this.sim.state;
-    this.prev = state; // never mutated by the sim: each step returns a new array
-    this.sim.step(this.driver.intent(this.sim.tick, state, this.humanIdx));
+    const intent = this.driver.intent(tick, state, this.humanIdx);
+
+    this.stream.push(tick, state, intent);
+    this.prev = state;
+    this.sim.step(intent);
   }
 
   private draw(alpha: number): void {
