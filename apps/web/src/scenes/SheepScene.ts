@@ -7,7 +7,8 @@ import { DebugOverlay } from "../game/debug";
 import { type IntentSource, Player } from "../game/input";
 import { FixedLoop, interpolate } from "../game/loop";
 import { createField, ensureTextures, SHEEP_KEY } from "../game/textures";
-import { joinRound, showError, type RoundInit } from "../net/session";
+import { type ResultData } from "./ResultScene";
+import { showError, type RoundInit } from "../net/session";
 import { RoundStream } from "../net/stream";
 
 /** Below this speed a sheep keeps its last drawn rotation instead of snapping to an arbitrary one. */
@@ -23,7 +24,7 @@ export class SheepScene extends Phaser.Scene {
   private client!: SheepClient;
   private round!: RoundStart;
   private stream!: RoundStream;
-  private restarting = false;
+  private ended = false;
   private offClose: () => void = () => { };
   private seed = 0;
   private humanIdx = 0;
@@ -45,7 +46,7 @@ export class SheepScene extends Phaser.Scene {
   init(data: RoundInit): void {
     this.client = data.client;
     this.round = data.round;
-    this.restarting = false;
+    this.ended = false;
   }
 
   create(): void {
@@ -73,17 +74,24 @@ export class SheepScene extends Phaser.Scene {
     createField(this, this.seed);
     this.sprites = Array.from({ length: this.nSheep }, () => this.add.image(0, 0, SHEEP_KEY).setDepth(10));
     this.debug = new DebugOverlay(this);
-    this.debug.setVisible(this.registry.get(DEBUG_REGISTRY_KEY) === true); // survives `R`
-    this.offClose = this.client.onClose(({ code, reason }) => showError(new Error(`connection lost (${code} ${reason})`)));
+    this.debug.setVisible(this.registry.get(DEBUG_REGISTRY_KEY) === true);
+    this.offClose = this.client.onClose(({ code, reason }) => {
+      if (!this.ended)
+        showError(new Error(`connection lost (${code} ${reason})`));
+    });
+    const offEnd = this.client.on("round_end", (end) => {
+      this.ended = true;
+      this.scene.start("ResultScene", { client: this.client, end } satisfies ResultData);
+    });
 
-    keyboard.addCapture("F3"); // stop the browser's own F3 (find in page)
+    keyboard.addCapture("F3");
     keyboard.on("keydown-F3", this.onToggleDebug, this);
     keyboard.on("keydown-B", this.onToggleDriver, this);
-    keyboard.on("keydown-R", this.onRestart, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       keyboard.off("keydown-F3", this.onToggleDebug, this);
       keyboard.off("keydown-B", this.onToggleDriver, this);
-      keyboard.off("keydown-R", this.onRestart, this);
+      this.offClose();
+      offEnd();
     });
 
     this.draw(0);
@@ -99,8 +107,8 @@ export class SheepScene extends Phaser.Scene {
   /** One fixed 20 Hz step. The only place the sim advances. */
   private tick(): void {
     const tick = this.sim.tick;
-    if (tick >= this.round.max_ticks)
-      return; // all ticks sent: wait for the server's round_end
+    if (this.ended || tick >= this.round.max_ticks)
+      return;  // round over: wait for the result screen
 
     const state = this.sim.state;
     const intent = this.driver.intent(tick, state, this.humanIdx);
@@ -144,19 +152,5 @@ export class SheepScene extends Phaser.Scene {
 
   private onToggleDriver(): void {
     this.driver = this.driver === this.player ? this.bot : this.player;
-  }
-
-  private onRestart(): void {
-    if (this.restarting) return;
-    this.offClose();
-    this.client.close();
-
-    joinRound().then(
-      (next) => this.scene.restart(next),
-      (e) => {
-        this.restarting = false;
-        showError(e);
-      },
-    );
   }
 }
