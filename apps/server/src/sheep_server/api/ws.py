@@ -1,10 +1,15 @@
 """`/ws` endpoint: thin glue between transport (`net`) and game logic (`game`)."""
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+import asyncio
 
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from sheep_protocol import Inputs, PlayAgain, ProtocolError, State, decode_client
+
+from sheep_server import settings
 from sheep_server.game.match import Match
 from sheep_server.game.models import Player
-from sheep_server.net.frames import recv_frame, send
+from sheep_server.game.round_run import RoundRun, StreamError
+from sheep_server.net.frames import recv_frame, reject, send
 from sheep_server.net.handshake import handshake
 
 router = APIRouter()
@@ -23,12 +28,70 @@ async def ws_endpoint(ws: WebSocket) -> None:
         await send(ws, player.welcome())
 
         if player.role == "sheep":
-            match = Match()
-            await send(ws, match.next_round().start_for(player.role))
-
-        # TODO: relay state / inputs / guesses.
-        while await recv_frame(ws) is not None:
-            pass
+            await run_match(ws, player)
+        else:
+            # TODO: relay state / guesses (rooms).
+            while await recv_frame(ws) is not None:
+                pass
 
     except WebSocketDisconnect:
         pass
+
+
+async def run_match(ws: WebSocket, player: Player) -> None:
+    """One match per socket: rounds repeat for as long as the client sends `play_again`."""
+    match = Match()
+    while True:
+        rnd = match.next_round()
+        await send(ws, rnd.start_for(player.role))
+        if not await stream_round(ws, RoundRun(rnd)):
+            return
+        if not await wait_play_again(ws):
+            return
+
+
+async def stream_round(ws: WebSocket, run: RoundRun) -> bool:
+    """Check one round's stream. True if it ended normally, False if the socket is finished."""
+    while True:
+        try:
+            async with asyncio.timeout(settings.WATCHDOG_S):
+                data = await recv_frame(ws)
+        except TimeoutError:  # watchdog: the client went silent
+            await send(ws, run.abort())
+            await ws.close()
+            return False
+        if data is None:  # client left; nobody to tell
+            return False
+
+        try:
+            match decode_client(data):
+                case State() as m:
+                    end = run.on_state(m)
+                case Inputs() as m:
+                    run.on_inputs(m)
+                    end = None
+                case m:
+                    raise StreamError(f"unexpected {m.type} during round")
+        except (ProtocolError, StreamError) as e:
+            await reject(ws, "bad_message", str(e))
+            return False
+
+        if end is not None:
+            await send(ws, end)
+            return True
+
+
+async def wait_play_again(ws: WebSocket) -> bool:
+    """No timeout here: the player is reading the result screen."""
+    data = await recv_frame(ws)
+    if data is None:
+        return False
+    try:
+        msg = decode_client(data)
+    except ProtocolError as e:
+        await reject(ws, "bad_message", f"invalid frame: {e}")
+        return False
+    if not isinstance(msg, PlayAgain):
+        await reject(ws, "bad_message", f"expected play_again, got {msg.type}")
+        return False
+    return True

@@ -1,6 +1,20 @@
+import numpy as np
 import pytest
 from fastapi import WebSocketDisconnect
-from sheep_protocol import TICK_HZ, RoundStart, Welcome, decode_server
+from sheep_protocol import (
+    TICK_HZ,
+    Inputs,
+    PlayAgain,
+    RoundEnd,
+    RoundStart,
+    Welcome,
+    decode_server,
+    encode,
+    f32_to_bin,
+    make_state,
+)
+
+from sheep_server import settings
 
 
 def test_health(client):
@@ -37,3 +51,90 @@ def test_json_text_frame_is_rejected(client):
         with pytest.raises(WebSocketDisconnect) as e:
             ws.receive_bytes()
         assert e.value.code == 1003
+
+
+@pytest.fixture
+def short_round(monkeypatch):
+    monkeypatch.setattr(settings, "MAX_TICKS", 4)
+    monkeypatch.setattr(settings, "WATCHDOG_S", 0.3)
+
+
+def state_frame(tick: int, n: int) -> bytes:
+    return encode(make_state(tick, np.zeros((n, 4), np.float32)))
+
+
+def inputs_frame(start: int, count: int) -> bytes:
+    return encode(
+        Inputs(
+            start_tick=start,
+            count=count,
+            data=f32_to_bin(np.zeros((count, 2), np.float32)),
+        )
+    )
+
+
+def join(ws, hello) -> RoundStart:
+    ws.send_bytes(hello())
+    assert isinstance(decode_server(ws.receive_bytes()), Welcome)
+    start = decode_server(ws.receive_bytes())
+    assert isinstance(start, RoundStart)
+    return start
+
+
+def play(ws, start: RoundStart) -> RoundEnd:
+    for t in range(3):
+        ws.send_bytes(state_frame(t, start.n_sheep))
+    ws.send_bytes(inputs_frame(0, start.max_ticks))
+    ws.send_bytes(state_frame(3, start.n_sheep))
+    end = decode_server(ws.receive_bytes())
+    assert isinstance(end, RoundEnd)
+    return end
+
+
+def test_round_times_out(client, hello, short_round):
+    with client.websocket_connect("/ws") as ws:
+        start = join(ws, hello)
+        end = play(ws, start)
+        assert (end.reason, end.end_tick, end.round_no) == ("timeout", 4, 0)
+        assert end.human_idx == start.human_idx
+
+
+def test_play_again_starts_next_round(client, hello, short_round):
+    with client.websocket_connect("/ws") as ws:
+        first = join(ws, hello)
+        play(ws, first)
+        ws.send_bytes(encode(PlayAgain()))
+        second = decode_server(ws.receive_bytes())
+        assert isinstance(second, RoundStart)
+        assert (second.round_no, second.match_id) == (1, first.match_id)
+
+
+def test_state_out_of_order_is_fatal(client, hello, assert_fatal, short_round):
+    with client.websocket_connect("/ws") as ws:
+        start = join(ws, hello)
+        ws.send_bytes(state_frame(1, start.n_sheep))
+        assert_fatal(ws, "bad_message")
+
+
+def test_play_again_mid_round_is_fatal(client, hello, assert_fatal, short_round):
+    with client.websocket_connect("/ws") as ws:
+        join(ws, hello)
+        ws.send_bytes(encode(PlayAgain()))
+        assert_fatal(ws, "bad_message")
+
+
+def test_state_between_rounds_is_fatal(client, hello, assert_fatal, short_round):
+    with client.websocket_connect("/ws") as ws:
+        start = join(ws, hello)
+        play(ws, start)
+        ws.send_bytes(state_frame(0, start.n_sheep))
+        assert_fatal(ws, "bad_message")
+
+
+def test_silent_client_is_aborted(client, hello, short_round):
+    with client.websocket_connect("/ws") as ws:
+        start = join(ws, hello)
+        ws.send_bytes(state_frame(0, start.n_sheep))
+        end = decode_server(ws.receive_bytes())  # blocks until the watchdog fires
+        assert isinstance(end, RoundEnd)
+        assert (end.reason, end.end_tick) == ("abort", 1)
