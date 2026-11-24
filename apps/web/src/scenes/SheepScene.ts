@@ -7,9 +7,11 @@ import { DebugOverlay } from "../game/debug";
 import { type IntentSource, Player } from "../game/input";
 import { FixedLoop, interpolate } from "../game/loop";
 import { RoundRecorder } from "../game/round";
+import { addRound, NO_SCORE, type Score } from "../game/score";
 import { createField, ensureTextures, SHEEP_KEY } from "../game/textures";
+import { type LobbyData } from "./LobbyScene";
 import { type ResultData } from "./ResultScene";
-import { showError, type RoundInit } from "../net/session";
+import { errorText, type RoundInit } from "../net/session";
 import { RoundStream } from "../net/stream";
 import { pickedSheep } from "../game/guess";
 import { uploadRound } from "../game/upload";
@@ -28,6 +30,7 @@ export class SheepScene extends Phaser.Scene {
   private sim!: Sim;
   private client!: SheepClient;
   private round!: RoundStart;
+  private score: Score = NO_SCORE;
   private stream!: RoundStream;
   private recorder!: RoundRecorder;
   private ended = false;
@@ -52,6 +55,7 @@ export class SheepScene extends Phaser.Scene {
   init(data: RoundInit): void {
     this.client = data.client;
     this.round = data.round;
+    this.score = data.score;
     this.ended = false;
   }
 
@@ -83,15 +87,23 @@ export class SheepScene extends Phaser.Scene {
     this.debug = new DebugOverlay(this);
     this.debug.setVisible(this.registry.get(DEBUG_REGISTRY_KEY) === true);
     this.offClose = this.client.onClose(({ code, reason }) => {
-      if (!this.ended)
-        showError(new Error(`connection lost (${code} ${reason})`));
+      if (this.ended) return;
+      this.ended = true;
+      const message = errorText(new Error(`connection lost (${code} ${reason})`));
+      this.scene.start("LobbyScene", { message } satisfies LobbyData);
     });
     const offEnd = this.client.on("round_end", (end) => {
       this.ended = true;
       // An aborted round is not a finished episode: the server drops it too.
       const upload = end.reason === "abort" ? null : this.recorder.toUpload(end);
       const task = upload && new UploadTask(upload, uploadRound);
-      this.scene.start("ResultScene", { client: this.client, end, mode: this.round.guesser_mode, task } satisfies ResultData);
+      this.scene.start("ResultScene", {
+        client: this.client,
+        end,
+        mode: this.round.guesser_mode,
+        score: addRound(this.score, end.reason),
+        task,
+      } satisfies ResultData);
     });
     const offGuess = this.client.on("ai_guess", (m) => {
       this.recorder.recordGuess(m);

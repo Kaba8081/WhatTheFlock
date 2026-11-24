@@ -1,6 +1,6 @@
 import { SheepClient } from "@sheep/client";
-import type { RoundStart } from "@sheep/protocol";
-import { guesserSelection } from "../game/guesserChoice";
+import type { GuesserMode, RoundStart } from "@sheep/protocol";
+import { NO_SCORE, type Score } from "../game/score";
 
 const WS_URL: string = import.meta.env.VITE_WS_URL ?? "ws://localhost:8000/ws";
 const ROOM = "solo"; // TODO: rooms
@@ -9,6 +9,8 @@ const CLIENT_ID = crypto.randomUUID(); // TODO: Persist across page loads
 export interface RoundInit {
   client: SheepClient;
   round: RoundStart;
+  /** Score of the match before this round. */
+  score: Score;
 }
 
 /**
@@ -35,31 +37,29 @@ export function nextRound(client: SheepClient): Promise<RoundStart> {
 }
 
 /**
- * Connect (hello -> welcome) and wait for the first `round_start`.
+ * Connect (hello -> welcome) and wait for the first `round_start` of a new match.
+ * `mode` is a request: `round.guesser_mode` is what the server reports.
  * The handler is added right after `connect` resolves, before the next frame event can fire.
  */
-export async function joinRound(): Promise<RoundInit> {
+export async function joinMatch(mode: GuesserMode): Promise<RoundInit> {
   const client = await SheepClient.connect({
     url: WS_URL,
     role: "sheep",
     room: ROOM,
     clientId: CLIENT_ID,
-    guesserMode: guesserSelection.current,
+    guesserMode: mode,
   });
 
   try {
-    return { client, round: await nextRound(client) };
+    return { client, round: await nextRound(client), score: NO_SCORE };
   } catch (e) {
     client.close();
     throw e;
   }
 }
 
-// TODO: Create an error popup / handler
-export function showError(err: unknown): void {
+/** Logs an error and returns the text to show the player. */
+export function errorText(err: unknown): string {
   console.error(err);
-  const el = document.createElement("div");
-  el.style.cssText = "position:fixed;top:8px;left:8px;padding:6px 10px;background:#000c;color:#fff;font:14px monospace";
-  el.textContent = err instanceof Error ? err.message : String(err);
-  document.body.append(el);
+  return err instanceof Error ? err.message : String(err);
 }
