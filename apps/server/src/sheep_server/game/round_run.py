@@ -6,9 +6,10 @@ import random
 from typing import Literal
 
 import numpy as np
-from sheep_protocol import AiGuess, Inputs, RoundEnd, State, make_ai_guess
+from sheep_protocol import AiGuess, Inputs, RoundEnd, State, make_ai_guess, state_array
 
 from sheep_server import settings
+from .guesser import RandomGuesser
 from .models import Round
 
 
@@ -30,10 +31,15 @@ class RoundRun:
         rnd: Round,
         guess_every: int | None = None,
         rng: random.Random | None = None,
+        guesser: RandomGuesser | None = None,
     ) -> None:
         self.rnd = rnd
         self.guess_every = guess_every or settings.AI_GUESS_TICKS
-        self.rng = rng or random.Random()
+        self.guesser = guesser or RandomGuesser(rng)
+        self.guesser.start_round(rnd.n_sheep)
+        self.states = np.empty(
+            (rnd.max_ticks, rnd.n_sheep, 4), np.float32
+        )  # [tick, sheep, x y vx vy]
         self.untried = list(range(rnd.n_sheep))  # sheep the AI has not picked yet
         self.next_state = 0  # tick the next `state` frame must carry
         self.next_input = 0  # first tick not yet covered by `inputs`
@@ -49,6 +55,7 @@ class RoundRun:
                 f"state has {msg.n_sheep} sheep, round has {self.rnd.n_sheep}"
             )
 
+        self.states[msg.tick] = state_array(msg)
         self.next_state += 1
 
         out: list[AiGuess | RoundEnd] = []
@@ -83,7 +90,7 @@ class RoundRun:
         return self._end("abort")
 
     def _ai_pick(self, tick: int) -> list[AiGuess | RoundEnd]:
-        idx = self.untried.pop(self.rng.randrange(len(self.untried)))
+        idx = self.guesser.pick()
         hit = idx == self.rnd.human_idx
         probs = np.zeros(self.rnd.n_sheep, np.float32)
         probs[idx] = 1.0

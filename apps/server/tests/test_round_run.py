@@ -108,3 +108,10 @@ def test_ai_picks_distinct_sheep_until_it_finds_the_human():
         None,
     )
     assert end.end_tick == picks[-1].tick + 1
+
+
+def test_states_are_kept_per_tick():
+    run = make_run()
+    run.on_state(make_state(0, np.full((3, 4), 1, np.float32)))
+    run.on_state(make_state(1, np.full((3, 4), 2, np.float32)))
+    assert run.states[0, 0, 0] == 1 and run.states[1, 0, 0] == 2

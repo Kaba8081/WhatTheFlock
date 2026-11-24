@@ -32,3 +32,8 @@ async def reject(ws: WebSocket, code: ErrorCode, message: str) -> None:
     """Send a fatal `ServerError`, then close."""
     await send(ws, ServerError(code=code, message=message, fatal=True))
     await ws.close(code=CLOSE_POLICY)
+
+
+async def warn(ws: WebSocket, code: ErrorCode, message: str) -> None:
+    """Send a non-fatal `ServerError`. The socket stays open."""
+    await send(ws, ServerError(code=code, message=message, fatal=False))

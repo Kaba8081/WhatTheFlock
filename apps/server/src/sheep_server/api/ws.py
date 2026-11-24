@@ -16,7 +16,7 @@ from sheep_server import settings
 from sheep_server.game.match import Match
 from sheep_server.game.models import Player
 from sheep_server.game.round_run import RoundRun, StreamError
-from sheep_server.net.frames import recv_frame, reject, send
+from sheep_server.net.frames import recv_frame, reject, send, warn
 from sheep_server.net.handshake import handshake
 
 router = APIRouter()
@@ -51,16 +51,21 @@ async def run_match(ws: WebSocket, player: Player) -> None:
     while True:
         rnd = match.next_round()
         await send(ws, rnd.start_for(player.role))
-        end = await stream_round(ws, RoundRun(rnd))
+        run = RoundRun(rnd, guesser=match.guesser)
+        end = await stream_round(ws, run)
         if end is None:
             return
+        match.finish_round(run, end)
         # After a guess the client may still have state/inputs in flight.
         if not await wait_play_again(ws, drain_stream=end.reason == "guess"):
             return
 
 
 async def stream_round(ws: WebSocket, run: RoundRun) -> RoundEnd | None:
-    """Check one round's stream. The `RoundEnd` if it ended normally, None if the socket is finished."""
+    """
+    Check one round's stream. The `RoundEnd` if it ended normally,
+    None if the socket is finished.
+    """
     while True:
         try:
             async with asyncio.timeout(settings.WATCHDOG_S):
@@ -79,6 +84,11 @@ async def stream_round(ws: WebSocket, run: RoundRun) -> RoundEnd | None:
                 case Inputs() as m:
                     run.on_inputs(m)
                     out = []
+                case PlayAgain():
+                    await warn(
+                        ws, "bad_message", "play_again is only valid between rounds"
+                    )
+                    continue
                 case m:
                     raise StreamError(f"unexpected {m.type} during round")
         except (ProtocolError, StreamError) as e:
