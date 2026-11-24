@@ -53,6 +53,7 @@ version = "0.1.0"
 source = { editable = "apps/server" }
 dependencies = [
     { name = "fastapi" },
+    { name = "sheep-protocol" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -65,6 +66,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.162.2" },
+    { name = "sheep-protocol", editable = "packages/protocol/py" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
 ]
 
