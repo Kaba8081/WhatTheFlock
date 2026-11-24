@@ -4,6 +4,7 @@ import {
   makeInputs,
   makeState,
   PROTOCOL_VERSION,
+  SIM_VERSION,
   ProtocolError,
   type Role,
   type ServerError,
@@ -22,9 +23,9 @@ export interface ConnectOptions {
   role: Role;
   room: string;
   clientId: string;
-  simVersion?: number; // Simulation version sent in `hello`. The server rejects a mismatch.
+  simVersion?: number; // Sent in `hello`. Defaults to SIM_VERSION. The server rejects a mismatch.
   handshakeTimeoutMs?: number;
-  WebSocket?: typeof WebSocket; // Simulation version sent in `hello`. The server rejects a mismatch.
+  WebSocket?: typeof WebSocket; // WebSocket implementation. Defaults to the global one (tests pass `ws`).
 }
 
 /** The server answered `hello` with a fatal `error` frame. */
@@ -73,7 +74,7 @@ export class SheepClient {
           encode({
             type: "hello",
             protocol_version: PROTOCOL_VERSION,
-            sim_version: opts.simVersion ?? 1,
+            sim_version: opts.simVersion ?? SIM_VERSION,
             role: opts.role,
             room: opts.room,
             client_id: opts.clientId,
