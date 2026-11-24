@@ -1,30 +1,31 @@
 import Phaser from "phaser";
-import { STATE_STRIDE, TICK_HZ } from "@sheep/protocol";
+import { STATE_STRIDE, TICK_HZ, type RoundStart } from "@sheep/protocol";
 import { Sim } from "@sheep/sim";
+import type { SheepClient } from "@sheep/client";
 import { Bot } from "../game/bot";
 import { DebugOverlay } from "../game/debug";
 import { type IntentSource, Player } from "../game/input";
 import { FixedLoop, interpolate } from "../game/loop";
 import { createField, ensureTextures, SHEEP_KEY } from "../game/textures";
+import { joinRound, showError, type RoundInit } from "../net/session";
 
-const N_SHEEP = 30;
 /** Below this speed a sheep keeps its last drawn rotation instead of snapping to an arbitrary one. */
 const MIN_TURN_SPEED = 1;
 const DEBUG_REGISTRY_KEY = "debugOverlay";
 
-/** Uniform uint32 from the browser's CSPRNG. */
-function randomU32(): number {
-  return crypto.getRandomValues(new Uint32Array(1))[0];
-}
-
 /**
- * Local, offline round for the sheep player. `seed` and `humanIdx` are rolled here for now; once the
- * server is wired in they come from `round_start` (SPEC §3: the server assigns them).
+ * One round for the sheep player. `seed`, `n_sheep` and `human_idx` come from the server's `round_start`.
+ * R reconnects for a new match.
  */
 export class SheepScene extends Phaser.Scene {
   private sim!: Sim;
+  private client!: SheepClient;
+  private round!: RoundStart;
+  private restarting = false;
+  private offClose: () => void = () => { };
   private seed = 0;
   private humanIdx = 0;
+  private nSheep = 0;
   private loop!: FixedLoop;
   /** State before the last step. With `sim.state` it brackets the frame being drawn. */
   private prev!: Float32Array;
@@ -39,14 +40,24 @@ export class SheepScene extends Phaser.Scene {
     super("SheepScene");
   }
 
+  init(data: RoundInit): void {
+    this.client = data.client;
+    this.round = data.round;
+    this.restarting = false;
+  }
+
   create(): void {
     const keyboard = this.input.keyboard;
     if (!keyboard) throw new Error("SheepScene needs keyboard input");
 
     // Everything is set up here, not in field initialisers, so `scene.restart()` starts a clean round.
-    this.seed = randomU32();
-    this.humanIdx = Math.floor((randomU32() / 2 ** 32) * N_SHEEP);
-    this.sim = new Sim(this.seed, N_SHEEP, this.humanIdx);
+    const { seed, n_sheep, human_idx } = this.round;
+    if (human_idx == null)
+      throw new Error("round_start has no human_idx: the sheep player must get one");
+    this.seed = seed;
+    this.nSheep = n_sheep;
+    this.humanIdx = human_idx;
+    this.sim = new Sim(seed, n_sheep, human_idx);
     this.loop = new FixedLoop(1000 / TICK_HZ);
     this.prev = this.sim.state;
     this.drawn = new Float32Array(this.sim.state.length);
@@ -57,9 +68,10 @@ export class SheepScene extends Phaser.Scene {
 
     ensureTextures(this);
     createField(this, this.seed);
-    this.sprites = Array.from({ length: N_SHEEP }, () => this.add.image(0, 0, SHEEP_KEY).setDepth(10));
+    this.sprites = Array.from({ length: this.nSheep }, () => this.add.image(0, 0, SHEEP_KEY).setDepth(10));
     this.debug = new DebugOverlay(this);
     this.debug.setVisible(this.registry.get(DEBUG_REGISTRY_KEY) === true); // survives `R`
+    this.offClose = this.client.onClose(({ code, reason }) => showError(new Error(`connection lost (${code} ${reason})`)));
 
     keyboard.addCapture("F3"); // stop the browser's own F3 (find in page)
     keyboard.on("keydown-F3", this.onToggleDebug, this);
@@ -102,7 +114,14 @@ export class SheepScene extends Phaser.Scene {
 
     const h = this.humanIdx * STATE_STRIDE;
     this.debug.update(
-      { tick: this.sim.tick, seed: this.seed, n: N_SHEEP, humanIdx: this.humanIdx, driver: this.driver.name, fps: this.game.loop.actualFps },
+      {
+        tick: this.sim.tick,
+        seed: this.seed,
+        n: this.nSheep,
+        humanIdx: this.humanIdx,
+        driver: this.driver.name,
+        fps: this.game.loop.actualFps
+      },
       s[h],
       s[h + 1],
     );
@@ -118,6 +137,16 @@ export class SheepScene extends Phaser.Scene {
   }
 
   private onRestart(): void {
-    this.scene.restart();
+    if (this.restarting) return;
+    this.offClose();
+    this.client.close();
+
+    joinRound().then(
+      (next) => this.scene.restart(next),
+      (e) => {
+        this.restarting = false;
+        showError(e);
+      },
+    );
   }
 }
