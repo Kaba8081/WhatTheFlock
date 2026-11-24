@@ -15,6 +15,7 @@ from sheep_protocol import (
     make_state,
 )
 
+from sheep_protocol.generated.messages import ServerError
 from sheep_server import settings
 
 
@@ -110,6 +111,18 @@ def test_play_again_starts_next_round(client, hello, short_round):
         assert (second.round_no, second.match_id) == (1, first.match_id)
 
 
+def test_second_round_is_independent(client, hello, short_round):
+    with client.websocket_connect("/ws") as ws:
+        first = join(ws, hello)
+        play(ws, first)
+        ws.send_bytes(encode(PlayAgain()))
+        second = decode_server(ws.receive_bytes())
+        assert isinstance(second, RoundStart)
+        assert second.seed != first.seed  # 1 in 2**32 flake, accepted
+        end = play(ws, second)  # ticks restart at 0
+        assert (end.reason, end.round_no) == ("timeout", 1)
+
+
 def test_state_out_of_order_is_fatal(client, hello, assert_fatal, short_round):
     with client.websocket_connect("/ws") as ws:
         start = join(ws, hello)
@@ -117,11 +130,15 @@ def test_state_out_of_order_is_fatal(client, hello, assert_fatal, short_round):
         assert_fatal(ws, "bad_message")
 
 
-def test_play_again_mid_round_is_fatal(client, hello, assert_fatal, short_round):
+def test_play_again_mid_round_is_a_warning(client, hello, short_round):
     with client.websocket_connect("/ws") as ws:
-        join(ws, hello)
+        start = join(ws, hello)
         ws.send_bytes(encode(PlayAgain()))
-        assert_fatal(ws, "bad_message")
+        err = decode_server(ws.receive_bytes())
+        assert (
+            isinstance(err, ServerError) and not err.fatal and err.code == "bad_message"
+        )
+        assert play(ws, start).reason == "timeout"  # the round carried on
 
 
 def test_state_between_rounds_is_fatal(client, hello, assert_fatal, short_round):
