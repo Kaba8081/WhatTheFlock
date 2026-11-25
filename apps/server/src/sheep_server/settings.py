@@ -40,3 +40,9 @@ MAX_TICKS = ROUND_S * TICK_HZ
 GUESSER_MODE: Literal["human", "random", "pretrained", "dynamic"] = "random"
 AI_GUESS_TICKS = max(1, round(AI_GUESS_S * TICK_HZ))
 AI_PREVIEW_TICKS = max(1, round(AI_PREVIEW_S * TICK_HZ))
+
+
+def guess_ticks(max_ticks: int, every: int | None = None, max_guesses: int | None = None) -> list[int]:
+    """Ticks at which the ai guesses, the same rule as sheep_ml.game.guess_ticks."""
+    every = every or AI_GUESS_TICKS
+    return list(range(every, max_ticks, every))[: max_guesses or AI_MAX_GUESSES]

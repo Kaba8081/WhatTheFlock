@@ -57,6 +57,10 @@ class ServerError(BaseModel):
     fatal: bool
 
 
+class AiGuessTick(RootModel[int]):
+    root: Annotated[int, Field(ge=0)]
+
+
 class RoundStart(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -70,6 +74,12 @@ class RoundStart(BaseModel):
     max_ticks: Annotated[int, Field(ge=0, le=4294967295)]
     guesser_mode: Literal["human", "random", "pretrained", "dynamic"]
     human_idx: Annotated[int | None, Field(ge=0, le=65535)]
+    ai_guess_ticks: Annotated[
+        list[AiGuessTick] | None,
+        Field(
+            description="ticks at which the AI will guess this round. Absent = not announced"
+        ),
+    ] = None
 
 
 class State(BaseModel):

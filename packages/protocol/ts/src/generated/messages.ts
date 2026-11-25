@@ -99,6 +99,10 @@ export interface RoundStart {
   max_ticks: Tick;
   guesser_mode: GuesserMode;
   human_idx: number | null;
+  /**
+   * ticks at which the AI will guess this round. Absent = not announced
+   */
+  ai_guess_ticks?: number[];
 }
 /**
  * Server -> clients. Current AI belief. probs = f32le[n_sheep], sums to ~1.

@@ -119,6 +119,11 @@
           "type": ["integer", "null"],
           "minimum": 0,
           "maximum": 65535
+        },
+        "ai_guess_ticks": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0 },
+          "description": "ticks at which the AI will guess this round. Absent = not announced"
         }
       }
     },

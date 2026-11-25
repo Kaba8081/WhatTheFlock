@@ -57,3 +57,10 @@ def test_each_round_resets_the_guesser():
     assert len(m.guesser.untried) == settings.N_SHEEP - 1
     RoundRun(m.next_round(), guesser=m.guesser)
     assert len(m.guesser.untried) == settings.N_SHEEP
+
+
+def test_round_start_announces_the_ticks_the_ai_guesses_at():
+    rnd = Match().next_round()
+    announced = rnd.start_for("sheep").model_dump()["ai_guess_ticks"]
+    assert announced == sorted(RoundRun(rnd).guess_ticks)
+    assert len(announced) == settings.AI_MAX_GUESSES
