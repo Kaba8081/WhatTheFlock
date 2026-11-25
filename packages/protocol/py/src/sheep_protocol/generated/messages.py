@@ -162,6 +162,12 @@ class RoundUpload(BaseModel):
     bot: Annotated[str | None, Field(description="datagen bot name, null for live")] = (
         None
     )
+    guesser_mode: Annotated[
+        Literal["human", "random", "pretrained", "dynamic"] | None,
+        Field(
+            description="live: the guesser the round was played against. Absent or null for datagen"
+        ),
+    ] = None
     match_id: str
     round_no: Annotated[int, Field(ge=0)]
     seed: Annotated[int, Field(ge=0, le=4294967295)]

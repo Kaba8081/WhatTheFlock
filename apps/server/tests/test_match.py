@@ -53,7 +53,7 @@ def test_finish_round_keeps_states_label_and_score():
 def test_each_round_resets_the_guesser():
     m = Match()
     RoundRun(m.next_round(), guesser=m.guesser)
-    m.guesser.pick()
+    m.guesser.pick(np.zeros((1, settings.N_SHEEP, 4), np.float32))
     assert len(m.guesser.untried) == settings.N_SHEEP - 1
     RoundRun(m.next_round(), guesser=m.guesser)
     assert len(m.guesser.untried) == settings.N_SHEEP

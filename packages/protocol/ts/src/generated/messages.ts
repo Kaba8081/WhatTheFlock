@@ -140,6 +140,10 @@ export interface RoundUpload {
    * datagen bot name, null for live
    */
   bot?: string | null;
+  /**
+   * live: the guesser the round was played against. Absent or null for datagen
+   */
+  guesser_mode?: GuesserMode | null;
   match_id: string;
   round_no: number;
   seed: number;

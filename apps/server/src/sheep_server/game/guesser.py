@@ -2,10 +2,24 @@
 
 import logging
 import random
+from collections.abc import Callable
+from typing import Protocol
 
-from .models import GuesserMode
+import numpy as np
+
+from .models import FinishedRound, GuesserMode
 
 logger = logging.getLogger(__name__)
+
+
+class Guesser(Protocol):
+    def start_round(self, n_sheep: int) -> None: ...
+
+    def pick(self, states: np.ndarray) -> tuple[int, np.ndarray]:
+        """The sheep to try and the probabilities to show, from the states seen so far."""
+        ...
+
+    def end_round(self, finished: FinishedRound) -> None: ...
 
 
 class RandomGuesser:
@@ -14,19 +28,39 @@ class RandomGuesser:
     def __init__(self, rng: random.Random | None = None) -> None:
         self.rng = rng or random.Random()
         self.untried: list[int] = []
+        self.n_sheep = 0
 
     def start_round(self, n_sheep: int) -> None:
         self.untried = list(range(n_sheep))
+        self.n_sheep = n_sheep
 
-    def pick(self) -> int:
-        return self.untried.pop(self.rng.randrange(len(self.untried)))
+    def pick(self, states: np.ndarray) -> tuple[int, np.ndarray]:
+        idx = self.untried.pop(self.rng.randrange(len(self.untried)))
+        probs = np.zeros(self.n_sheep, np.float32)
+        probs[idx] = 1.0
+        return idx, probs
+
+    def end_round(self, finished: FinishedRound) -> None:
+        pass
 
 
-# Modes this server can play. "pretrained" and "dynamic" join here once they exist.
-GUESSERS: dict[GuesserMode, type[RandomGuesser]] = {"random": RandomGuesser}
+def model_guessers() -> dict[GuesserMode, Callable[[], Guesser]]:
+    """The pretrained and dynamic guessers, or none if torch or the model is missing."""
+    try:
+        from .model_guessers import DynamicGuesser, PretrainedGuesser, load_base_model
+    except ImportError:
+        logger.warning("torch is not installed, only the random guesser is available")
+        return {}
+    model = load_base_model()
+    if model is None:
+        return {}
+    return {"pretrained": lambda: PretrainedGuesser(model), "dynamic": lambda: DynamicGuesser(model)}
 
 
-def make_guesser(requested: GuesserMode) -> tuple[GuesserMode, RandomGuesser]:
+GUESSERS: dict[GuesserMode, Callable[[], Guesser]] = {"random": RandomGuesser, **model_guessers()}
+
+
+def make_guesser(requested: GuesserMode) -> tuple[GuesserMode, Guesser]:
     """The guesser for `requested`, and the mode really used: "random" if it is not available."""
     mode: GuesserMode = requested if requested in GUESSERS else "random"
     if mode != requested:

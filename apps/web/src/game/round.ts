@@ -67,6 +67,7 @@ export class RoundRecorder {
       source: "live",
       // A bot-driven round is not human data. Tag it, so ingest/training can filter it out.
       bot: botTicks === 0 ? null : botTicks === ticks ? BOT_ALL : BOT_SOME,
+      guesser_mode: this.round.guesser_mode,
       match_id,
       round_no,
       seed,

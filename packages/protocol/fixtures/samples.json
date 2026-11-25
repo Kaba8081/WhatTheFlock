@@ -83,6 +83,7 @@
     "sim_version": 1,
     "source": "datagen",
     "bot": "wander",
+    "guesser_mode": "dynamic",
     "match_id": "m-1",
     "round_no": 0,
     "seed": 42,

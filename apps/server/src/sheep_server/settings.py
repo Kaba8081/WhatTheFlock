@@ -18,6 +18,7 @@ ROUND_S: int = _cfg["ROUND_S"]
 N_SHEEP: int = _cfg["N_SHEEP"]
 WATCHDOG_S: float = _cfg["WATCHDOG_S"]
 AI_GUESS_S: float = _cfg["AI_GUESS_S"]
+MODEL_DIR = REPO_ROOT / _cfg["MODEL_DIR"]
 
 if ROUND_S < 1:
     raise ValueError(f"config.yaml: ROUND_S must be >= 1, got {ROUND_S}")

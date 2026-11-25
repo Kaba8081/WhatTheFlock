@@ -11,6 +11,7 @@ from torch import nn
 from .model import scores
 
 Round = tuple[torch.Tensor, int]  # embeddings of shape ticks, sheep, hidden and the label
+TICK_STRIDE = 10  # neighbouring ticks are nearly the same, every 10th keeps fine tuning fast
 
 
 def round_loss(head: nn.Module, emb: torch.Tensor, label: int) -> torch.Tensor:
@@ -60,6 +61,7 @@ class MatchAdapter:
 
     def end_round(self, emb: torch.Tensor, label: int) -> dict:
         start = time.perf_counter()
+        emb = emb[::TICK_STRIDE]
 
         # neither head has trained on this round yet, so this is a fair check of the last update
         gain = None

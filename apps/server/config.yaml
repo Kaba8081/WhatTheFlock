@@ -3,3 +3,4 @@ ROUND_S: 60 # round length in seconds. max_ticks = ROUND_S * TICK_HZ
 N_SHEEP: 30 # flock size, 2..1024
 WATCHDOG_S: 5 # abort the round if the sheep client sends nothing for this long
 AI_GUESS_S: 3 # the random guesser picks one sheep every this many seconds
+MODEL_DIR: models/latest # pretrained and dynamic guessers, made by trainer:train, relative to the repo root
