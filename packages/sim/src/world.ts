@@ -1,5 +1,5 @@
 import { STATE_STRIDE } from "@sheep/protocol";
-import { ARENA_H, ARENA_W, CRUISE_SPEED, MAX_SHEEP, MIN_SHEEP, SPAWN_H, SPAWN_W } from "./params";
+import { ARENA_H, ARENA_W, MAX_SHEEP, MIN_SHEEP, SPAWN_H, SPAWN_W, SPEED } from "./params";
 import type { Rng } from "./rng";
 import { DIRS, unitDir } from "./dir";
 
@@ -20,10 +20,10 @@ export function createWorld(n: number, humanIdx: number, rng: Rng): World {
     const o = i * STATE_STRIDE;
     sheep[o] = ARENA_W / 2 + (rng.next() - 0.5) * SPAWN_W;
     sheep[o + 1] = ARENA_H / 2 + (rng.next() - 0.5) * SPAWN_H;
+    // Same start for every sheep: SPEED in a random one of the 8 directions.
     const [dx, dy] = unitDir(DIRS[Math.floor(rng.next() * DIRS.length)]);
-    const speed = CRUISE_SPEED * (0.5 + rng.next());
-    sheep[o + 2] = dx * speed;
-    sheep[o + 3] = dy * speed;
+    sheep[o + 2] = dx * SPEED;
+    sheep[o + 3] = dy * SPEED;
   }
   return { tick: 0, n, humanIdx, sheep };
 }

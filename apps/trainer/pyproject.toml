@@ -1,0 +1,48 @@
+[project]
+name = "sheep-trainer"
+version = "0.1.0"
+description = "Offline ML pipeline for the AI guesser. For now: feasibility notebooks only."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "matplotlib>=3.9",
+    "numpy>=2.0",
+    "sheep-protocol",
+]
+
+# Pick exactly one torch build: uv sync --all-packages --extra <cpu|cuda|legacy-cuda>
+[project.optional-dependencies]
+cpu = ["torch>=2.5"]
+cuda = ["torch>=2.5"]        # RTX 20-series and newer (CUDA 13)
+legacy-cuda = ["torch>=2.5"] # GTX 10-series / Pascal: CUDA 13 builds dropped sm_60/sm_61
+
+[dependency-groups]
+dev = ["jupyterlab>=4"]
+
+[tool.uv]
+conflicts = [
+    [{ extra = "cpu" }, { extra = "cuda" }, { extra = "legacy-cuda" }],
+]
+
+[tool.uv.sources]
+sheep-protocol = { workspace = true }
+torch = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu130", extra = "cuda" },
+    { index = "pytorch-cu126", extra = "legacy-cuda" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true

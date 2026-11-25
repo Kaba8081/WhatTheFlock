@@ -1,0 +1,9 @@
+language: python
+layer: application
+dependsOn: ["protocol"]
+
+tasks:
+  lab:
+    command: uv run jupyter lab notebooks
+    options:
+      cache: false

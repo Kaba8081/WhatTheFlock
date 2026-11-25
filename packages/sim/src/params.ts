@@ -6,8 +6,8 @@ export const DT = 1 / TICK_HZ;
 export { ARENA_H, ARENA_W, SIM_VERSION };
 
 // Units: world units and seconds.
-export const MAX_SPEED = 140;
-export const CRUISE_SPEED = 50;
+// Every sheep, human or AI, either moves at SPEED in one of 8 directions or stops. There is no other speed.
+export const SPEED = 80;
 export const MAX_ACCEL = 240;
 // Velocity components below this count as zero.
 export const EPS_SPEED = 1e-3;
@@ -20,7 +20,11 @@ export const OCTANT_TAN = Math.SQRT2 - 1;
 // This stops it flickering between directions near a sector edge.
 export const KEEP_COS = 0.79;
 
-// Boid rules. Weights are in units/s: each rule adds to the velocity a sheep wants.
+// Boid rules. Weights are in units/s: each rule adds to the steering vector of an AI sheep.
+// The vector only picks a direction (or stop). It never sets the speed.
+export const W_HEADING = 50; // keep going the current way
+// An AI sheep stops when its steering vector is shorter than this.
+export const STOP_BELOW = 20;
 export const PERCEPTION_RADIUS = 200;
 export const SEPARATION_RADIUS = 40;
 export const WALL_MARGIN = 80;
