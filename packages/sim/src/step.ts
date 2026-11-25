@@ -1,8 +1,8 @@
 import { STATE_STRIDE } from "@sheep/protocol";
-import { type Dir, dirOf, nearestDir, unitDir } from "./dir";
+import { DIRS, type Dir, dirOf, nearestDir, unitDir } from "./dir";
 import {
-  ARENA_H, ARENA_W, DT, EPS_SPEED, KEEP_COS, MAX_ACCEL, PERCEPTION_RADIUS, SEPARATION_RADIUS, SPEED,
-  STOP_BELOW, WALL_MARGIN, W_ALIGNMENT, W_COHESION, W_HEADING, W_NOISE, W_SEPARATION, W_WALL,
+  ARENA_H, ARENA_W, DT, EPS_SPEED, GRAZE_MAX, GRAZE_MIN, GRAZE_START, KEEP_COS, MAX_ACCEL, PERCEPTION_RADIUS, SEPARATION_RADIUS, SPEED,
+  STOP_BELOW, WALL_MARGIN, W_ALIGNMENT, W_COHESION, W_HEADING, W_NOISE, W_SEPARATION, W_WALL, W_WANDER, WANDER_TURN,
 } from "./params";
 import type { Rng } from "./rng";
 import type { World } from "./world";
@@ -23,6 +23,8 @@ export interface Intent {
 export function step(world: World, intent: Intent, rng: Rng): World {
   const { n, humanIdx, sheep } = world;
   const next = new Float32Array(sheep.length);
+  const rest = new Uint16Array(n);
+  const wander = new Uint8Array(n);
 
   let cx = 0;
   let cy = 0;
@@ -38,8 +40,13 @@ export function step(world: World, intent: Intent, rng: Rng): World {
     // Drawn for every sheep so the RNG stream does not depend on which one is human.
     const noiseX = rng.next() * 2 - 1;
     const noiseY = rng.next() * 2 - 1;
+    rest[i] = nextRest(world.rest[i], rng.next());
+    wander[i] = nextWander(world.wander[i], rng.next());
 
-    const dir = i === humanIdx ? intentDir(intent) : flockDir(sheep, n, i, cx, cy, noiseX, noiseY);
+    let dir: Dir;
+    if (i === humanIdx) dir = intentDir(intent);
+    else if (rest[i] > 0) dir = [0, 0];
+    else dir = flockDir(sheep, n, i, cx, cy, noiseX, noiseY, wander[i]);
     let [vx, vy] = move(sheep[o + 2], sheep[o + 3], dir);
 
     let x = sheep[o] + vx * DT;
@@ -54,7 +61,22 @@ export function step(world: World, intent: Intent, rng: Rng): World {
     next[o + 2] = vx;
     next[o + 3] = vy;
   }
-  return { tick: world.tick + 1, n, humanIdx, sheep: next };
+  return { tick: world.tick + 1, n, humanIdx, sheep: next, rest, wander };
+}
+
+/** Grazing ticks left after this tick, from the ticks left before it and a fresh draw in [0, 1). */
+export function nextRest(rest: number, draw: number): number {
+  if (rest > 0) return rest - 1;
+  if (draw >= GRAZE_START) return 0;
+  // below GRAZE_START the draw scaled up is uniform again, so the same draw also picks the length
+  return GRAZE_MIN + Math.floor((draw / GRAZE_START) * (GRAZE_MAX - GRAZE_MIN));
+}
+
+/** The wander direction after this tick: now and then it turns one step left or right. */
+export function nextWander(wander: number, draw: number): number {
+  if (draw < WANDER_TURN / 2) return (wander + DIRS.length - 1) % DIRS.length;
+  if (draw < WANDER_TURN) return (wander + 1) % DIRS.length;
+  return wander;
 }
 
 /** Held keys give a direction. No key means stop. */
@@ -72,6 +94,7 @@ export function intentDir(intent: Intent): Dir {
  */
 export function flockDir(
   s: Float32Array, n: number, i: number, flockX: number, flockY: number, noiseX: number, noiseY: number,
+  wander: number,
 ): Dir {
   const o = i * STATE_STRIDE;
   const px = s[o], py = s[o + 1], vx = s[o + 2], vy = s[o + 3];
@@ -98,8 +121,9 @@ export function flockDir(
   // Keep going the way we are going. At rest there is no heading, so the rules decide alone.
   const heading = dirOf(vx, vy);
   const [hx, hy] = unitDir(heading);
-  let wx = hx * W_HEADING + sepX * W_SEPARATION;
-  let wy = hy * W_HEADING + sepY * W_SEPARATION;
+  const [dx, dy] = unitDir(DIRS[wander]);
+  let wx = hx * W_HEADING + sepX * W_SEPARATION + dx * W_WANDER;
+  let wy = hy * W_HEADING + sepY * W_SEPARATION + dy * W_WANDER;
 
   // Alone: fall back to the whole-flock centroid so no sheep drifts off for good.
   const tx = count > 0 ? ax / count : flockX;

@@ -22,17 +22,25 @@ export const KEEP_COS = 0.79;
 
 // Boid rules. Weights are in units/s: each rule adds to the steering vector of an AI sheep.
 // The vector only picks a direction (or stop). It never sets the speed.
-export const W_HEADING = 50; // keep going the current way
+export const W_HEADING = 40; // keep going the current way
 // An AI sheep stops when its steering vector is shorter than this.
 export const STOP_BELOW = 20;
 export const PERCEPTION_RADIUS = 200;
 export const SEPARATION_RADIUS = 40;
 export const WALL_MARGIN = 80;
 export const W_SEPARATION = 100;
-export const W_ALIGNMENT = 0.5; // times the velocity difference
-export const W_COHESION = 25;
+export const W_ALIGNMENT = 0.3; // times the velocity difference
+export const W_COHESION = 50;
 export const W_WALL = 120;
 export const W_NOISE = 8;
+
+// grazing: a moving ai sheep stops with this chance per tick, then rests for GRAZE_MIN to GRAZE_MAX ticks
+export const GRAZE_START = 0.006;
+export const GRAZE_MIN = 10;
+export const GRAZE_MAX = 60;
+// wandering: each ai sheep drifts toward its own direction, which turns one step with this chance per tick
+export const W_WANDER = 20;
+export const WANDER_TURN = 0.03;
 
 // Initial placement: a box of this size around the arena centre.
 export const SPAWN_W = 400;

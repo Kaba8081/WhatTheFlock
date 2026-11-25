@@ -48,7 +48,7 @@ describe("determinism", () => {
   // If this fails you changed movement rules or constants. Bump SIM_VERSION, then update both values.
   it("matches the golden hash for SIM_VERSION", () => {
     const hash = hashStates(run(new Sim(12345, N, HUMAN), 400));
-    expect({ version: SIM_VERSION, hash }).toEqual({ version: 2, hash: "4015a84d" });
+    expect({ version: SIM_VERSION, hash }).toEqual({ version: 3, hash: "f57b454f" });
   });
 });
 
@@ -104,7 +104,7 @@ describe("movement limits", () => {
       }
       prev = cur;
     }
-    expect(steady).toBeGreaterThan(N * 500);
+    expect(steady).toBeGreaterThan(N * 300); // grazing sheep ramp up and down more often
   });
 
   it("held keys move the human along that direction at top speed", () => {

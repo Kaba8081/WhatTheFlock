@@ -1,4 +1,4 @@
-import { ARENA_H, ARENA_W, DIRS, type Dir, type Intent, type Rng, flockDir, nearestDir } from "@sheep/sim";
+import { ARENA_H, ARENA_W, DIRS, type Dir, type Intent, type Rng, flockDir, nearestDir, nextRest, nextWander } from "@sheep/sim";
 
 /**
  * Bots have exactly the control a human has, nothing more.
@@ -98,11 +98,19 @@ export const BOTS = {
    * by construction, so a model must score chance (1 / n_sheep) on it. Use it as a leak detector, never
    * as training data.
    */
-  boid: (_t: Traits, rng: Rng): Bot => (s, n, me) => {
-    // Same centroid, same order of summation as `step`.
-    let cx = 0, cy = 0;
-    for (let i = 0; i < n; i++) { cx += s[i * 4]; cy += s[i * 4 + 1]; }
-    return flockDir(s, n, me, cx / n, cy / n, rng.next() * 2 - 1, rng.next() * 2 - 1);
+  boid: (_t: Traits, rng: Rng): Bot => {
+    let rest = 0;
+    let wander = Math.floor(rng.next() * DIRS.length);
+    return (s, n, me) => {
+      // Same centroid, same order of summation and same draws as `step`.
+      let cx = 0, cy = 0;
+      for (let i = 0; i < n; i++) { cx += s[i * 4]; cy += s[i * 4 + 1]; }
+      const noiseX = rng.next() * 2 - 1;
+      const noiseY = rng.next() * 2 - 1;
+      rest = nextRest(rest, rng.next());
+      wander = nextWander(wander, rng.next());
+      return rest > 0 ? STOP : flockDir(s, n, me, cx / n, cy / n, noiseX, noiseY, wander);
+    };
   },
 } satisfies Record<string, (t: Traits, rng: Rng) => Bot>;
 

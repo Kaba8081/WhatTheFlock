@@ -29,7 +29,7 @@ const state = sim.step({ mx: 1, my: 0 }); // WASD as -1, 0, 1. Float32Array [n, 
 
 - Same `seed`, `n`, `humanIdx` and intent sequence give the same states.
 - Only `+ - * /` and `Math.sqrt` are used. Do not add `sin`, `cos`, `atan2` or `pow`: their last bit can differ between engines.
-- Human and AI sheep have the same control. Each tick every sheep picks a `Dir`: one of 8 directions (`src/dir.ts`), or `[0, 0]` for stop. Human input is WASD (`intentDir`). AI sheep snap their boid steering to the nearest direction, with a hysteresis so they do not flicker, and stop when the steering is weaker than `STOP_BELOW` (`flockDir`).
+- Human and AI sheep have the same control. Each tick every sheep picks a `Dir`: one of 8 directions (`src/dir.ts`), or `[0, 0]` for stop. Human input is WASD (`intentDir`). AI sheep snap their boid steering to the nearest direction, with a hysteresis so they do not flicker, and stop when the steering is weaker than `STOP_BELOW` (`flockDir`). Each AI sheep also has its own wander direction that turns now and then (`nextWander`) and sometimes stops to graze for 0.5 to 3 s (`nextRest`), so the flock does not move in lockstep.
 - Every sheep then passes through `move`: a direction means `SPEED`, stop means 0, and speed changes by at most `MAX_ACCEL * DT` per tick. There is no other speed. Add any new limit there. The direction switches at once: there is no turn rate.
 - `flockDir` is exported so `apps/datagen` can drive the human slot with the exact AI rule.
 - Intents are rounded to float32 inside `step`, so a replay from a logged `input_log` is exact.
