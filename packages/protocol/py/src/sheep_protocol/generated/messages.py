@@ -8,6 +8,10 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
 
+class SheepIdx(RootModel[int]):
+    root: Annotated[int, Field(ge=0, le=65535)]
+
+
 class Hello(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -127,6 +131,42 @@ class AiGuess(BaseModel):
     final: Annotated[
         bool, Field(description="true = this is the AI's committed guess for the round")
     ]
+    pick: Annotated[
+        SheepIdx | None,
+        Field(
+            description="the sheep the AI tries at this tick. Absent or null = a belief update only, no guess"
+        ),
+    ] = None
+
+
+class ModelUpdate(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["model_update"] = "model_update"
+    round_no: Annotated[int, Field(ge=0)]
+    hidden: Annotated[int, Field(ge=1)]
+    n_points: Annotated[int, Field(ge=1)]
+    weight_delta: Annotated[
+        bytes, Field(description="msgpack bin: packed little-endian float32 values.")
+    ]
+    base_curve: Annotated[
+        bytes, Field(description="msgpack bin: packed little-endian float32 values.")
+    ]
+    adapted_curve: Annotated[
+        bytes, Field(description="msgpack bin: packed little-endian float32 values.")
+    ]
+    base_loss: float
+    adapter_loss: float
+    gain: Annotated[
+        float | None,
+        Field(
+            description="previous adapter vs base on this round, null after the first round"
+        ),
+    ]
+    next: Annotated[
+        Literal["adapter", "base"], Field(description="head the next round plays")
+    ]
 
 
 class RoundEnd(BaseModel):
@@ -197,6 +237,7 @@ class SheepProtocol(
         | RoundStart
         | AiGuess
         | RoundEnd
+        | ModelUpdate
     ]
 ):
     root: Annotated[
@@ -210,6 +251,7 @@ class SheepProtocol(
         | ServerError
         | RoundStart
         | AiGuess
-        | RoundEnd,
+        | RoundEnd
+        | ModelUpdate,
         Field(title="SheepProtocol"),
     ]

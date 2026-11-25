@@ -60,7 +60,9 @@ async def run_match(
         if end is None:
             return
         # off the event loop: the dynamic guesser trains here
-        await asyncio.to_thread(match.finish_round, run, end)
+        update = await asyncio.to_thread(match.finish_round, run, end)
+        if update is not None:
+            await send(ws, update)
         # After a guess the client may still have state/inputs in flight.
         again = await wait_play_again(ws, drain_stream=end.reason == "guess")
         if again is None:

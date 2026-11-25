@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Protocol
 
 import numpy as np
+from sheep_protocol import ModelUpdate
 
 from .models import FinishedRound, GuesserMode
 
@@ -15,11 +16,17 @@ logger = logging.getLogger(__name__)
 class Guesser(Protocol):
     def start_round(self, n_sheep: int) -> None: ...
 
+    def belief(self, states: np.ndarray) -> np.ndarray:
+        """How likely each sheep is the human, from the states seen so far."""
+        ...
+
     def pick(self, states: np.ndarray) -> tuple[int, np.ndarray]:
         """The sheep to try and the probabilities to show, from the states seen so far."""
         ...
 
-    def end_round(self, finished: FinishedRound) -> None: ...
+    def end_round(self, finished: FinishedRound) -> ModelUpdate | None:
+        """Learn from a finished round. Only the dynamic guesser returns what it changed."""
+        ...
 
 
 class RandomGuesser:
@@ -34,14 +41,19 @@ class RandomGuesser:
         self.untried = list(range(n_sheep))
         self.n_sheep = n_sheep
 
+    def belief(self, states: np.ndarray) -> np.ndarray:
+        probs = np.zeros(self.n_sheep, np.float32)
+        probs[self.untried] = 1 / len(self.untried)
+        return probs
+
     def pick(self, states: np.ndarray) -> tuple[int, np.ndarray]:
         idx = self.untried.pop(self.rng.randrange(len(self.untried)))
         probs = np.zeros(self.n_sheep, np.float32)
         probs[idx] = 1.0
         return idx, probs
 
-    def end_round(self, finished: FinishedRound) -> None:
-        pass
+    def end_round(self, finished: FinishedRound) -> ModelUpdate | None:
+        return None
 
 
 def model_guessers() -> dict[GuesserMode, Callable[[], Guesser]]:

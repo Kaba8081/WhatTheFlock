@@ -53,10 +53,11 @@ def test_pick_never_repeats():
 def test_simulate_game_uses_the_server_rule():
     logits = torch.zeros(100, 4)
     logits[:, 2] = 1.0
-    assert simulate_game(logits, 2, every_ticks=20, max_ticks=100) == (True, 20)
+    assert simulate_game(logits, 2, every_ticks=20, max_ticks=100, max_guesses=3) == (True, 20)
     logits[:, 3] = 2.0
-    assert simulate_game(logits, 2, every_ticks=20, max_ticks=100) == (True, 40)
-    assert simulate_game(logits, 0, every_ticks=60, max_ticks=100) == (False, 100)
+    assert simulate_game(logits, 2, every_ticks=20, max_ticks=100, max_guesses=3) == (True, 40)
+    assert simulate_game(logits, 2, every_ticks=20, max_ticks=100, max_guesses=1) == (False, 100)
+    assert simulate_game(logits, 0, every_ticks=60, max_ticks=100, max_guesses=3) == (False, 100)
 
 
 def test_collate_pads_and_masks():

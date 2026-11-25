@@ -54,6 +54,7 @@ class MatchAdapter:
         self.base_head = base_head
         self.head = base_head
         self.candidate: nn.Module | None = None
+        self.trained: nn.Module = base_head  # the head trained last round, kept even when it was rejected
         self.rounds: list[Round] = []
         self.steps = steps
         self.lr = lr
@@ -70,6 +71,7 @@ class MatchAdapter:
 
         self.rounds.append((emb, label))
         candidate = fine_tune(self.base_head, self.base_head, self.rounds, self.steps, self.lr, self.anchor)
+        self.trained = candidate
         base_loss = mean_loss(self.base_head, self.rounds)
         adapter_loss = mean_loss(candidate, self.rounds)
         if math.isnan(adapter_loss) or adapter_loss > base_loss:

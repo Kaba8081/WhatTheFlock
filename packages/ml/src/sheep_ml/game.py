@@ -10,17 +10,17 @@ def pick(logits: torch.Tensor, tried: set[int]) -> int:
     return int(masked.argmax())
 
 
-def guess_ticks(every_ticks: int, max_ticks: int) -> range:
-    return range(every_ticks, max_ticks, every_ticks)
+def guess_ticks(every_ticks: int, max_ticks: int, max_guesses: int) -> list[int]:
+    return list(range(every_ticks, max_ticks, every_ticks))[:max_guesses]
 
 
 def simulate_game(
-    logits: torch.Tensor, label: int, every_ticks: int, max_ticks: int
+    logits: torch.Tensor, label: int, every_ticks: int, max_ticks: int, max_guesses: int
 ) -> tuple[bool, int]:
     """Plays one round from logits of shape ticks, sheep. Returns whether the ai won and the tick it ended."""
     max_ticks = min(max_ticks, len(logits))
     tried: set[int] = set()
-    for tick in guess_ticks(every_ticks, max_ticks):
+    for tick in guess_ticks(every_ticks, max_ticks, max_guesses):
         idx = pick(logits[tick], tried)
         tried.add(idx)
         if idx == label:

@@ -66,7 +66,21 @@
     "tick": 140,
     "n_sheep": 3,
     "probs": { "$f32": [0.125, 0.25, 0.625] },
-    "final": false
+    "final": false,
+    "pick": 2
+  },
+  "model_update": {
+    "type": "model_update",
+    "round_no": 1,
+    "hidden": 2,
+    "n_points": 3,
+    "weight_delta": { "$f32": [0.5, -0.25, 0, 0.125] },
+    "base_curve": { "$f32": [0.25, 0.5, 0.75] },
+    "adapted_curve": { "$f32": [0.5, 0.75, 1] },
+    "base_loss": 1.5,
+    "adapter_loss": 0.75,
+    "gain": 0.25,
+    "next": "adapter"
   },
   "round_end": {
     "type": "round_end",

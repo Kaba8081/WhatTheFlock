@@ -62,7 +62,9 @@ function once<T extends ServerType>(client: SheepClient, type: T): Promise<Serve
 
 async function playRound(client: SheepClient, start: RoundStart, drive: Bot): Promise<{ end: RoundEnd; guesses: number }> {
   let guesses = 0;
-  const offGuess = client.on("ai_guess", () => guesses++);
+  const offGuess = client.on("ai_guess", (m) => {
+    if (m.pick != null) guesses++;
+  });
   let end: RoundEnd | null = null;
   const ended = once(client, "round_end").then((m) => (end = m));
 
@@ -115,7 +117,7 @@ for (let m = 0; m < matches; m++) {
 }
 
 console.log(`\n${bot} against ${mode}: ai won ${wins} of ${played} rounds, win rate ${(wins / played).toFixed(3)}`);
-if (mode === "random") console.log(`expected about guesses / N = ${mostGuesses} / ${nSheep} = ${(mostGuesses / nSheep).toFixed(3)}`);
+if (mode === "random") console.log(`a random guesser wins about guesses / N = ${mostGuesses} / ${nSheep} = ${(mostGuesses / nSheep).toFixed(3)}`);
 if (matches > 1) {
   console.log("win rate per round number");
   winsPerRound.forEach((w, r) => console.log(`  round ${r}: ${(w / matches).toFixed(3)}`));

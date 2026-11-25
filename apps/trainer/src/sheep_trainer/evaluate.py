@@ -38,8 +38,8 @@ def accuracy_at(correct: list[np.ndarray], seconds: float) -> float | None:
     return float(np.mean(hits)) if hits else None
 
 
-def win_rate(logits: list[torch.Tensor], episodes: list[Episode], every_ticks: int) -> float:
-    wins = [simulate_game(lg, e.label, every_ticks, len(e.states))[0] for lg, e in zip(logits, episodes)]
+def win_rate(logits: list[torch.Tensor], episodes: list[Episode], every_ticks: int, max_guesses: int) -> float:
+    wins = [simulate_game(lg, e.label, every_ticks, len(e.states), max_guesses)[0] for lg, e in zip(logits, episodes)]
     return float(np.mean(wins))
 
 
@@ -57,10 +57,12 @@ def fmt(values: list[float | None]) -> str:
     return "  ".join("  -  " if v is None else f"{v:.3f}" for v in values)
 
 
-def report(names: list[str], logits: dict[str, list[torch.Tensor]], episodes: list[Episode], every_ticks: int) -> dict:
+def report(
+    names: list[str], logits: dict[str, list[torch.Tensor]], episodes: list[Episode], every_ticks: int, max_guesses: int
+) -> dict:
     """Prints the table and returns the accuracy curves per source for the plot."""
     n_sheep = episodes[0].states.shape[1]
-    print(f"accuracy at {', '.join(f'{s} s' for s in REPORT_S)}, offline win rate with a guess every {every_ticks} ticks")
+    print(f"accuracy at {', '.join(f'{s} s' for s in REPORT_S)}, offline win rate with {max_guesses} guesses, one every {every_ticks} ticks")
     print(f"chance is {1 / n_sheep:.3f}\n")
 
     curves: dict[str, dict[str, np.ndarray]] = {}
@@ -73,7 +75,7 @@ def report(names: list[str], logits: dict[str, list[torch.Tensor]], episodes: li
             group_logits = [logits[name][i] for i in rows]
             correct = [lg.argmax(-1).numpy() == e.label for lg, e in zip(group_logits, group)]
             acc = [accuracy_at(correct, s) for s in REPORT_S]
-            print(f"  {name:<28} {fmt(acc)}   win {win_rate(group_logits, group, every_ticks):.3f}")
+            print(f"  {name:<28} {fmt(acc)}   win {win_rate(group_logits, group, every_ticks, max_guesses):.3f}")
             curves[source][name] = curve(correct)
             last = next((a for a in reversed(acc) if a is not None), None)
             if source == LEAK_SOURCE and last is not None and last > 2 / n_sheep:
@@ -86,7 +88,9 @@ def report(names: list[str], logits: dict[str, list[torch.Tensor]], episodes: li
     return curves
 
 
-def dynamic_report(names: list[str], models: dict[str, Guesser], episodes: list[Episode], every_ticks: int) -> None:
+def dynamic_report(
+    names: list[str], models: dict[str, Guesser], episodes: list[Episode], every_ticks: int, max_guesses: int
+) -> None:
     """Plays each match round by round with the per match adapter, then compares it to the plain model."""
     matches: dict[str, list[Episode]] = defaultdict(list)
     for e in episodes:
@@ -104,7 +108,7 @@ def dynamic_report(names: list[str], models: dict[str, Guesser], episodes: list[
                     for mode, head in (("pretrained", model.head), ("dynamic", adapter.head)):
                         logits = scores(head, emb)
                         results[k][f"{mode} correct"].append(logits.argmax(-1).numpy() == e.label)
-                        results[k][f"{mode} win"].append(simulate_game(logits, e.label, every_ticks, len(e.states))[0])
+                        results[k][f"{mode} win"].append(simulate_game(logits, e.label, every_ticks, len(e.states), max_guesses)[0])
                 adapter.end_round(emb, e.label)
 
         print(f"dynamic vs pretrained for {name}, accuracy at {REPORT_S[1]} s and win rate per round number")
@@ -139,7 +143,8 @@ def main() -> None:
     parser.add_argument("--data", nargs="+", required=True, help="dataset folders")
     parser.add_argument("--plot", help="write accuracy curves to this image")
     parser.add_argument("--dynamic", action="store_true", help="also run the per match adapter round by round")
-    parser.add_argument("--guess-every-s", type=float, default=3.0, help="same as AI_GUESS_S on the server")
+    parser.add_argument("--guess-every-s", type=float, default=15.0, help="same as AI_GUESS_S on the server")
+    parser.add_argument("--max-guesses", type=int, default=3, help="same as AI_MAX_GUESSES on the server")
     args = parser.parse_args()
 
     device = pick_device()
@@ -157,9 +162,9 @@ def main() -> None:
     names = list(models)
 
     logits = {name: model_logits(models[name], episodes, device) for name in names}
-    curves = report(names, logits, episodes, every_ticks)
+    curves = report(names, logits, episodes, every_ticks, args.max_guesses)
     if args.dynamic:
-        dynamic_report(names, models, episodes, every_ticks)
+        dynamic_report(names, models, episodes, every_ticks, args.max_guesses)
     if args.plot:
         plot(curves, episodes[0].states.shape[1], args.plot)
 

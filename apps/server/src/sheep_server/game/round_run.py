@@ -22,8 +22,9 @@ class RoundRun:
     Ticks run 0..max_ticks-1. The client sends one `state` per tick, in order,
     and `inputs` batches that cover every tick exactly once, also in order.
 
-    Every `guess_every` ticks the AI picks a sheep it has not tried yet.
+    Every `guess_every` ticks the AI picks a sheep it has not tried yet, at most `max_guesses` times.
     A pick of `human_idx` ends the round with reason "guess".
+    Every `preview_every` ticks in between it sends what it believes without guessing.
     """
 
     def __init__(
@@ -32,9 +33,14 @@ class RoundRun:
         guess_every: int | None = None,
         rng: random.Random | None = None,
         guesser: Guesser | None = None,
+        max_guesses: int | None = None,
+        preview_every: int | None = None,
     ) -> None:
         self.rnd = rnd
         self.guess_every = guess_every or settings.AI_GUESS_TICKS
+        self.max_guesses = max_guesses or settings.AI_MAX_GUESSES
+        self.preview_every = preview_every or settings.AI_PREVIEW_TICKS
+        self.guesses = 0
         self.guesser = guesser or RandomGuesser(rng)
         self.guesser.start_round(rnd.n_sheep)
         self.states = np.empty(
@@ -58,10 +64,12 @@ class RoundRun:
         self.next_state += 1
 
         out: list[AiGuess | RoundEnd] = []
-        if msg.tick > 0 and msg.tick % self.guess_every == 0:
+        if msg.tick > 0 and msg.tick % self.guess_every == 0 and self.guesses < self.max_guesses:
             out = self._ai_pick(msg.tick)
             if isinstance(out[-1], RoundEnd):
                 return out  # found the human: skip the timeout checks
+        elif msg.tick > 0 and msg.tick % self.preview_every == 0:
+            out = [make_ai_guess(msg.tick, self.guesser.belief(self.states[: msg.tick + 1]))]
 
         if self.next_state < self.rnd.max_ticks:
             return out
@@ -90,8 +98,9 @@ class RoundRun:
 
     def _ai_pick(self, tick: int) -> list[AiGuess | RoundEnd]:
         idx, probs = self.guesser.pick(self.states[: tick + 1])
+        self.guesses += 1
         hit = idx == self.rnd.human_idx
-        out: list[AiGuess | RoundEnd] = [make_ai_guess(tick, probs, final=hit)]
+        out: list[AiGuess | RoundEnd] = [make_ai_guess(tick, probs, final=hit, pick=idx)]
         if hit:
             out.append(self._end("guess", ai_guess=idx))
         return out

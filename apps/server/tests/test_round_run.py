@@ -8,7 +8,9 @@ from sheep_server.game.models import Round
 from sheep_server.game.round_run import RoundRun, StreamError
 
 
-def make_run(max_ticks: int = 4, n_sheep: int = 3, guess_every: int = 1000) -> RoundRun:
+def make_run(
+    max_ticks: int = 4, n_sheep: int = 3, guess_every: int = 1000, max_guesses: int = 3, preview_every: int = 1000
+) -> RoundRun:
     rnd = Round(
         match_id="m",
         round_no=0,
@@ -18,7 +20,9 @@ def make_run(max_ticks: int = 4, n_sheep: int = 3, guess_every: int = 1000) -> R
         guesser_mode="pretrained",
         human_idx=1,
     )
-    return RoundRun(rnd, guess_every=guess_every, rng=random.Random(0))
+    return RoundRun(
+        rnd, guess_every=guess_every, rng=random.Random(0), max_guesses=max_guesses, preview_every=preview_every
+    )
 
 
 def state(tick: int, n: int = 3):
@@ -115,3 +119,17 @@ def test_states_are_kept_per_tick():
     run.on_state(make_state(0, np.full((3, 4), 1, np.float32)))
     run.on_state(make_state(1, np.full((3, 4), 2, np.float32)))
     assert run.states[0, 0, 0] == 1 and run.states[1, 0, 0] == 2
+
+
+def test_ai_stops_guessing_after_max_guesses_and_sends_beliefs_in_between():
+    run = make_run(max_ticks=20, n_sheep=10, guess_every=4, max_guesses=2, preview_every=2)
+    out = []
+    for t in range(20):
+        run.on_inputs(inputs(t, 1))
+        out += run.on_state(state(t, 10))
+    guesses = [m for m in out if isinstance(m, AiGuess)]
+    picks = [m for m in guesses if m.pick is not None]
+    beliefs = [m for m in guesses if m.pick is None]
+    assert [m.tick for m in picks] == [4, 8]
+    assert [m.tick for m in beliefs] == [2, 6, 10, 12, 14, 16, 18]
+    assert out[-1].reason == "timeout"
