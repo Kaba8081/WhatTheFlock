@@ -59,6 +59,7 @@ function drawGrassTiles(scene: Phaser.Scene): void {
 
 /** Grass tilemap covering the arena plus a fence along its edge. The layout varies with `seed`. */
 export function createField(scene: Phaser.Scene, seed: number): void {
+  ensureTextures(scene);
   const rng = createRng(seed ^ 0x5bd1e995); // own stream: the sim's RNG must not be touched
   const pick = () => {
     let r = rng.next();
