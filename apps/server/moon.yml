@@ -3,9 +3,9 @@ layer: application
 dependsOn: ["protocol"]
 tasks:
   dev:
-    command: uv run uvicorn sheep_server.main:app --reload
+    command: uv run --inexact uvicorn sheep_server.main:app --reload
   test:
-    command: uv run pytest
+    command: uv run --inexact pytest
     inputs:
       [
         "src/**/*",

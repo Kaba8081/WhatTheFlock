@@ -1,5 +1,5 @@
 [tool.uv.workspace]
-members = ["apps/server", "apps/trainer", "packages/protocol/py"]
+members = ["apps/server", "apps/trainer", "packages/ml", "packages/protocol/py"]
 
 [tool.uv]
 environments = ["sys_platform != 'emscripten'"]

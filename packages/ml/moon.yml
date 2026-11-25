@@ -1,0 +1,8 @@
+language: python
+layer: library
+dependsOn: ["protocol"]
+
+tasks:
+  test:
+    command: uv run --inexact pytest -q
+    inputs: ["src/**/*", "tests/**/*", "pyproject.toml"]

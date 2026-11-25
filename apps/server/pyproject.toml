@@ -10,6 +10,7 @@ requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.162.2",
     "pyyaml>=6.0",
+    "sheep-ml",
     "sheep-protocol",
     "uvicorn[standard]>=0.54.0",
 ]
@@ -25,4 +26,5 @@ dev = [
 ]
 
 [tool.uv.sources]
+sheep-ml = { workspace = true }
 sheep-protocol = { workspace = true }
