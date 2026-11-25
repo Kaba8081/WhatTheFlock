@@ -1,7 +1,7 @@
 import { STATE_STRIDE } from "@sheep/protocol";
 import { DIRS, type Dir, dirOf, nearestDir, unitDir } from "./dir";
 import {
-  ARENA_H, ARENA_W, DT, EPS_SPEED, GRAZE_MAX, GRAZE_MIN, GRAZE_START, KEEP_COS, MAX_ACCEL, PERCEPTION_RADIUS, SEPARATION_RADIUS, SPEED,
+  ARENA_H, ARENA_W, DT, EPS_SPEED, DECIDE_TICKS, GRAZE_MAX, GRAZE_MIN, GRAZE_START, KEEP_COS, MAX_ACCEL, PERCEPTION_RADIUS, SEPARATION_RADIUS, SPEED,
   STOP_BELOW, WALL_MARGIN, W_ALIGNMENT, W_COHESION, W_HEADING, W_NOISE, W_SEPARATION, W_WALL, W_WANDER, WANDER_TURN,
 } from "./params";
 import type { Rng } from "./rng";
@@ -46,6 +46,7 @@ export function step(world: World, intent: Intent, rng: Rng): World {
     let dir: Dir;
     if (i === humanIdx) dir = intentDir(intent);
     else if (rest[i] > 0) dir = [0, 0];
+    else if ((world.tick + i) % DECIDE_TICKS !== 0 && (sheep[o + 2] !== 0 || sheep[o + 3] !== 0)) dir = dirOf(sheep[o + 2], sheep[o + 3]);
     else dir = flockDir(sheep, n, i, cx, cy, noiseX, noiseY, wander[i]);
     let [vx, vy] = move(sheep[o + 2], sheep[o + 3], dir);
 

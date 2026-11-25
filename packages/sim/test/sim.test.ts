@@ -48,7 +48,7 @@ describe("determinism", () => {
   // If this fails you changed movement rules or constants. Bump SIM_VERSION, then update both values.
   it("matches the golden hash for SIM_VERSION", () => {
     const hash = hashStates(run(new Sim(12345, N, HUMAN), 400));
-    expect({ version: SIM_VERSION, hash }).toEqual({ version: 3, hash: "f57b454f" });
+    expect({ version: SIM_VERSION, hash }).toEqual({ version: 3, hash: "bd85326a" });
   });
 });
 

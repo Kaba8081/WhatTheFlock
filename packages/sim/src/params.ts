@@ -41,6 +41,8 @@ export const GRAZE_MAX = 60;
 // wandering: each ai sheep drifts toward its own direction, which turns one step with this chance per tick
 export const W_WANDER = 20;
 export const WANDER_TURN = 0.03;
+// an ai sheep only rethinks its direction every this many ticks, staggered per sheep, like a reaction time
+export const DECIDE_TICKS = 8;
 
 // Initial placement: a box of this size around the arena centre.
 export const SPAWN_W = 400;

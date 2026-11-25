@@ -1,4 +1,6 @@
-import { ARENA_H, ARENA_W, DIRS, type Dir, type Intent, type Rng, flockDir, nearestDir, nextRest, nextWander } from "@sheep/sim";
+import {
+  ARENA_H, ARENA_W, DECIDE_TICKS, DIRS, type Dir, type Intent, type Rng, dirOf, flockDir, nearestDir, nextRest, nextWander,
+} from "@sheep/sim";
 
 /**
  * Bots have exactly the control a human has, nothing more.
@@ -101,6 +103,7 @@ export const BOTS = {
   boid: (_t: Traits, rng: Rng): Bot => {
     let rest = 0;
     let wander = Math.floor(rng.next() * DIRS.length);
+    let tick = 0;
     return (s, n, me) => {
       // Same centroid, same order of summation and same draws as `step`.
       let cx = 0, cy = 0;
@@ -109,7 +112,11 @@ export const BOTS = {
       const noiseY = rng.next() * 2 - 1;
       rest = nextRest(rest, rng.next());
       wander = nextWander(wander, rng.next());
-      return rest > 0 ? STOP : flockDir(s, n, me, cx / n, cy / n, noiseX, noiseY, wander);
+      const decide = (tick++ + me) % DECIDE_TICKS === 0;
+      const vx = s[me * 4 + 2], vy = s[me * 4 + 3];
+      if (rest > 0) return STOP;
+      if (!decide && (vx !== 0 || vy !== 0)) return dirOf(vx, vy);
+      return flockDir(s, n, me, cx / n, cy / n, noiseX, noiseY, wander);
     };
   },
 } satisfies Record<string, (t: Traits, rng: Rng) => Bot>;
