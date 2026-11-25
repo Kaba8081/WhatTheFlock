@@ -7,6 +7,8 @@ Monorepo managed with [moon](https://moonrepo.dev/).
 | `apps/server`       | Python      | FastAPI game server                              | [README](apps/server/README.md)       |
 | `apps/datagen`      | TypeScript  | Synthetic rounds                                 | [README](apps/datagen/README.md)      |
 | `apps/trainer`      | Python      | PyTorch guesser                                  | [README](apps/trainer/README.md)      |
+| `apps/web`          | TypeScript  | Phaser game client                               |                                       |
+| `packages/ml`       | Python      | Model, features and guess rule for server + trainer | [README](packages/ml/README.md)    |
 | `packages/protocol` | TS + Python | Wire protocol schema, codecs and generated types | [README](packages/protocol/README.md) |
 | `packages/client`   | TypeScript  | Client for the game server (WebSocket + HTTP)    | [README](packages/client/README.md)   |
 | `packages/sim`      | TypeScript  | Deterministic flock simulation                   | [README](packages/sim/README.md)      |
@@ -22,11 +24,13 @@ Monorepo managed with [moon](https://moonrepo.dev/).
 From the repo root:
 
 ```sh
-uv sync --extra <cpu|cuda|legacy-cuda>
+uv sync --all-packages --all-groups --extra <cpu|cuda|legacy-cuda>
 bun install
 ```
 
-> The extra picks the PyTorch build for `apps/trainer`: `cuda` for RTX 20-series and newer, `legacy-cuda` for GTX 10-series, `cpu` otherwise. Always give the same one: a plain `uv sync` uninstalls torch. See the [trainer README](apps/trainer/README.md).
+> The extra picks the PyTorch build: `cuda` for RTX 20-series and newer, `legacy-cuda` for GTX 10-series, `cpu` otherwise (also macOS). Always give the same one. A plain `uv sync` or `uv run` uninstalls torch and the dev tools, so the moon tasks use `uv run --inexact`. Without torch the server still runs, with the random guesser only.
+
+> If `uv run` fails with `Failed to spawn`, the `.venv` was copied from another folder. Delete it and sync again.
 
 ## Run
 
@@ -36,14 +40,38 @@ Start the game server:
 moon run server:dev
 ```
 
-It listens on `http://localhost:8000` (the uvicorn default).
-
-Make a synthetic dataset and open the trainer notebooks:
+It listens on `http://localhost:8000` (the uvicorn default). In another terminal start the game at `http://localhost:5173`:
 
 ```sh
-moon run datagen:generate
-moon run trainer:lab
+moon run web:dev
 ```
+
+The "Pre-trained" and "Dynamic" guessers need a model in `models/latest` (`MODEL_DIR` in `apps/server/config.yaml`). Without one the server plays random.
+
+## Train the AI guesser
+
+```sh
+moon run datagen:generate                                         # synthetic rounds -> data/datasets/run1
+moon run datagen:generate -- --seed 2 --matches 40 --out ../../data/datasets/eval
+moon run trainer:train -- --data data/datasets/run1               # -> models/latest
+moon run trainer:evaluate -- --model models/latest --data data/datasets/eval --dynamic
+```
+
+Check it live against a running server:
+
+```sh
+moon run datagen:play -- --bot flocker --rounds 20 --mode pretrained
+```
+
+Train on real players: rounds people play are saved to `data/uploads/live`. Turn them into a dataset and fine tune:
+
+```sh
+moon run datagen:generate -- --matches 0 --real ../../data/uploads/live --out ../../data/datasets/live
+moon run trainer:train -- --init models/latest --data data/datasets/run1 data/datasets/live --live-weight 10 --out models/live
+moon run trainer:evaluate -- --model models/latest --model models/live --data data/datasets/live data/datasets/eval
+```
+
+Trainer paths are relative to the repo root; datagen paths are relative to `apps/datagen`. More in the [trainer](apps/trainer/README.md) and [datagen](apps/datagen/README.md) READMEs.
 
 ## Test
 
@@ -53,6 +81,8 @@ moon run protocol:test-ts protocol:test-py protocol:typecheck
 moon run client:test client:typecheck
 moon run sim:test sim:typecheck
 moon run datagen:test datagen:typecheck
+moon run web:test web:typecheck
+moon run ml:test trainer:test
 ```
 
 ## Change the protocol

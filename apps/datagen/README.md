@@ -19,6 +19,18 @@ With moon: `moon run datagen:generate -- <options>`.
 
 The defaults are 200 matches × 5 rounds, 30 sheep and 1200 ticks (60 s, the same as a server round). That is about 580 MB.
 
+## Play against the server
+
+`play` drives the human sheep with a bot against a running server, so you can measure the AI win rate live:
+
+```sh
+bun run play --bot wander --rounds 50 --mode random       # win rate should be close to guesses / N
+bun run play --bot flocker --rounds 5 --matches 40 --mode dynamic
+bun run play --help
+```
+
+Each match is one player: its traits are drawn once and kept for all its rounds. With `--matches` above 1 it also prints the win rate per round number, which shows whether the dynamic guesser improves during a match.
+
 ## Bots
 
 <!-- TODO: Refactor / re-implement the bot types, those below are just for testing purposes. -->
