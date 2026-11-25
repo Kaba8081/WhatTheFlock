@@ -1,6 +1,6 @@
 language: python
 layer: application
-dependsOn: ["protocol"]
+dependsOn: ["protocol", "ml"]
 tasks:
   dev:
     command: uv run --inexact uvicorn sheep_server.main:app --reload
