@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import { STATE_STRIDE, TICK_HZ, type RoundStart } from "@sheep/protocol";
 import { Sim } from "@sheep/sim";
-import type { SheepClient } from "@sheep/client";
+import { RoundStream, type SheepClient } from "@sheep/client";
 import { Bot } from "../game/bot";
 import { DebugOverlay } from "../game/debug";
 import { type IntentSource, Player } from "../game/input";
@@ -12,7 +12,6 @@ import { createField, ensureTextures, SHEEP_KEY } from "../game/textures";
 import { type LobbyData } from "./LobbyScene";
 import { type ResultData } from "./ResultScene";
 import { errorText, type RoundInit } from "../net/session";
-import { RoundStream } from "../net/stream";
 import { pickedSheep } from "../game/guess";
 import { uploadRound } from "../game/upload";
 import { UploadTask } from "../game/uploadTask";

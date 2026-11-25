@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "generate": "bun run src/main.ts",
+    "play": "bun run src/play.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

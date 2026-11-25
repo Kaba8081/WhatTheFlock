@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RoundStream } from "../../src/net/stream";
+import { RoundStream } from "../src/stream";
 
 function recorder() {
   const calls: string[] = [];

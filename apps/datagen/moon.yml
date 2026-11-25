@@ -1,6 +1,6 @@
 language: typescript
 layer: application
-dependsOn: ["sim", "protocol"]
+dependsOn: ["sim", "protocol", "client"]
 
 tasks:
   # Pass options after --, e.g. moon run datagen:generate -- --matches 20 --real ../../data/uploads/
@@ -8,6 +8,11 @@ tasks:
   generate:
     command: bun run generate
     inputs: ["src/**/*"]
+    options:
+      cache: false
+  # plays against a running server, e.g. moon run datagen:play -- --bot wander --rounds 50 --mode pretrained
+  play:
+    command: bun run play
     options:
       cache: false
   test:
