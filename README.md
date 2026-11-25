@@ -48,13 +48,22 @@ moon run web:dev
 
 The "Pre-trained" and "Dynamic" guessers need a model in `models/latest` (`MODEL_DIR` in `apps/server/config.yaml`). Without one the server plays random.
 
+## How a round works
+
+- You are one of 30 sheep and steer with WASD. Every other sheep is an AI that wanders, grazes and follows the flock.
+- Every `AI_PREVIEW_S` (0.5 s) the server sends what the AI believes. The game tints each sheep by how suspicious it looks and shows a reticle on the top suspect, so you can see when it is onto you.
+- At `AI_GUESS_S` (15, 30 and 45 s) the AI guesses, `AI_MAX_GUESSES` (3) times per round. Survive all of them to win the round.
+- With the Dynamic AI, after each round the server sends a `model_update`: the result screen shows how the adapter weights moved and how much more suspicious of you the AI became.
+
+All of these are in `apps/server/config.yaml`. Change the sim (`packages/sim`) and the model must be retrained, the server refuses a model trained on another `SIM_VERSION`.
+
 ## Train the AI guesser
 
 ```sh
 moon run datagen:generate                                         # synthetic rounds -> data/datasets/run1
 moon run datagen:generate -- --seed 2 --matches 40 --out ../../data/datasets/eval
 moon run trainer:train -- --data data/datasets/run1               # -> models/latest
-moon run trainer:evaluate -- --model models/latest --data data/datasets/eval --dynamic
+moon run trainer:evaluate -- --model models/latest --data data/datasets/eval --dynamic   # same 3 guess rule as the server
 ```
 
 Check it live against a running server:

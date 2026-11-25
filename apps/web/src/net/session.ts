@@ -1,4 +1,4 @@
-import { SheepClient } from "@sheep/client";
+import { type ServerEvent, type ServerType, SheepClient } from "@sheep/client";
 import type { GuesserMode, RoundStart } from "@sheep/protocol";
 import { NO_SCORE, type Score } from "../game/score";
 
@@ -13,27 +13,27 @@ export interface RoundInit {
   score: Score;
 }
 
-/**
- * Resolves with the next `round_start`.
- * Rejects if the socket closes first.
- * Call again for the next round.
- */
-export function nextRound(client: SheepClient): Promise<RoundStart> {
+/** Resolves with the next message of `type`. Rejects if the socket closes first. */
+export function nextMessage<T extends ServerType>(client: SheepClient, type: T): Promise<ServerEvent<T>> {
   return new Promise((resolve, reject) => {
     const done = () => {
-      offRound();
+      off();
       offClose();
     };
-
-    const offRound = client.on("round_start", (m) => {
+    const off = client.on(type, (m) => {
       done();
       resolve(m);
     });
     const offClose = client.onClose(({ code, reason }) => {
       done();
-      reject(new Error(`connection closed before round_start (${code} ${reason})`));
+      reject(new Error(`connection closed before ${type} (${code} ${reason})`));
     });
   });
+}
+
+/** Resolves with the next `round_start`. Call again for the next round. */
+export function nextRound(client: SheepClient): Promise<RoundStart> {
+  return nextMessage(client, "round_start");
 }
 
 /**

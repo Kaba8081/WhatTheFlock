@@ -3,7 +3,6 @@ import {
   SIM_VERSION, STATE_STRIDE, f32ToBin,
 } from "@sheep/protocol";
 import type { Intent } from "@sheep/sim";
-import { pickedSheep } from "./guess";
 
 /** `bot` value in the upload when the scripted Bot drove the human sheep for part or all of the round. */
 export const BOT_ALL = "web-bot";
@@ -47,8 +46,9 @@ export class RoundRecorder {
     this.count++;
   }
 
+  /** Keeps the guesses only, belief updates have no pick. */
   recordGuess(m: AiGuess): void {
-    this.guesses.push({ tick: m.tick, sheep_idx: pickedSheep(m), by: "ai" });
+    if (m.pick != null) this.guesses.push({ tick: m.tick, sheep_idx: m.pick, by: "ai" });
   }
 
   /**

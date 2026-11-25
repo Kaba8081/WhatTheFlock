@@ -48,7 +48,7 @@ moon run trainer:evaluate -- --model models/A [--model models/B] --data <dirs> [
 Only rounds from matches that none of the models trained on are used. For each bot or source it prints:
 
 - top-1 accuracy at 5, 10 and 20 s,
-- the offline win rate: the server's rule played with the model, a guess every `--guess-every-s` (3 s, like `AI_GUESS_S`),
+- the offline win rate: the server's rule played with the model, `--max-guesses` (3) guesses, one every `--guess-every-s` (15 s), like `AI_MAX_GUESSES` and `AI_GUESS_S`,
 - the best hand-made heuristic. The model must beat it,
 - a warning if `boid` is found above 2/N, which means the data leaks the label.
 

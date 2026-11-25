@@ -1,8 +1,8 @@
 import Phaser from "phaser";
 import { ARENA_H, ARENA_W } from "@sheep/sim";
 import { LobbyScene } from "./scenes/LobbyScene";
-import { ResultScene } from "./scenes/ResultScene";
 import { SheepScene } from "./scenes/SheepScene";
+import "./ui/style.css";
 
 new Phaser.Game({
   type: Phaser.AUTO,
@@ -15,5 +15,5 @@ new Phaser.Game({
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
   // The first scene starts by itself.
-  scene: [LobbyScene, SheepScene, ResultScene],
+  scene: [LobbyScene, SheepScene],
 });
