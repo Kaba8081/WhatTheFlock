@@ -22,6 +22,17 @@ describe("datagen", () => {
     expect(liveProblem({ ...u, source: "live" })).toBeNull();
   });
 
+  it.each(["grazer", "camper"] as BotName[])("%s: stands still for long stretches, unlike the other bots", (bot) => {
+    const inputs = uploadInputs(round(bot));
+    let still = 0;
+    let longest = 0;
+    for (let t = 0; t < T; t++) {
+      still = inputs[t * 2] === 0 && inputs[t * 2 + 1] === 0 ? still + 1 : 0;
+      longest = Math.max(longest, still);
+    }
+    expect(longest).toBeGreaterThanOrEqual(10);
+  });
+
   it("rejects saved rounds that are not live or do not replay", () => {
     const u = round("wander");
     const live = { ...u, source: "live" as const };

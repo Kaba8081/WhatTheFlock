@@ -40,6 +40,8 @@ Each match is one player: its traits are drawn once and kept for all its rounds.
 | `wander`  | Holds a random direction for 0.5–3 s, sometimes stops.                    |
 | `seeker`  | Walks to random points in the arena.                                      |
 | `flocker` | Tries to blend in: moves like its neighbours, pulled toward their centre. |
+| `grazer`  | Like `flocker`, but now and then stands still for 0.5–6 s, longer than ai grazing. |
+| `camper`  | Stands still while the flock is around it, follows only once left alone.  |
 | `boid`    | The sim's own AI rule (`flockDir`), decided every tick.                   |
 
 - The bots take turns, one bot per match. A match is one "player": its traits (reaction time, pause chance, flocker radius and cohesion) are drawn once and kept for all its rounds.
