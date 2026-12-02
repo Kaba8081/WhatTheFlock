@@ -4,10 +4,10 @@ import secrets
 from dataclasses import dataclass, field
 from uuid import uuid4
 
-from sheep_protocol import RoundEnd
+from sheep_protocol import ModelUpdate, RoundEnd
 
 from sheep_server import settings
-from .guesser import RandomGuesser, make_guesser
+from .guesser import Guesser, make_guesser
 from .models import FinishedRound, GuesserMode, Round
 from .round_run import RoundRun
 
@@ -24,7 +24,7 @@ class Match:
     rounds: list[Round] = field(default_factory=list)
     # What the next round plays. `mode` is always the mode of `guesser`.
     mode: GuesserMode = field(init=False)
-    guesser: RandomGuesser = field(init=False)
+    guesser: Guesser = field(init=False)
     requested: GuesserMode = field(default_factory=lambda: settings.GUESSER_MODE)
     finished: list[FinishedRound] = field(default_factory=list)
     score: Score = field(default_factory=Score)
@@ -52,10 +52,13 @@ class Match:
         self.rounds.append(rnd)
         return rnd
 
-    def finish_round(self, run: RoundRun, end: RoundEnd) -> None:
-        """Keep the round for later learning and update the score."""
-        self.finished.append(FinishedRound(run.rnd, run.states[: end.end_tick], end))
+    def finish_round(self, run: RoundRun, end: RoundEnd) -> ModelUpdate | None:
+        """Keep the round, let the guesser learn from it and update the score. Returns what the guesser changed."""
+        finished = FinishedRound(run.rnd, run.states[: end.end_tick], end)
+        self.finished.append(finished)
+        update = None if end.reason == "abort" else self.guesser.end_round(finished)
         if end.reason == "guess":
             self.score.ai += 1
         elif end.reason == "timeout":
             self.score.sheep += 1
+        return update

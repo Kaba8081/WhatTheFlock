@@ -25,7 +25,7 @@ const encoder = new Encoder({ ignoreUndefined: true });
 const decoder = new Decoder();
 
 const CLIENT_TYPES = new Set(["hello", "state", "inputs", "guess", "play_again"]);
-const SERVER_TYPES = new Set(["welcome", "error", "round_start", "state", "ai_guess", "round_end"]);
+const SERVER_TYPES = new Set(["welcome", "error", "round_start", "state", "ai_guess", "round_end", "model_update"]);
 const ALL_TYPES = new Set([...CLIENT_TYPES, ...SERVER_TYPES, "round_upload"]);
 
 // ---------- float32 <-> bin ----------
@@ -97,6 +97,10 @@ function checkLayout(msg: SheepProtocol): void {
       return expectBin("inputs.data", msg.data, msg.count * INPUT_STRIDE);
     case "ai_guess":
       return expectBin("ai_guess.probs", msg.probs, msg.n_sheep);
+    case "model_update":
+      expectBin("model_update.weight_delta", msg.weight_delta, msg.hidden * msg.hidden);
+      expectBin("model_update.base_curve", msg.base_curve, msg.n_points);
+      return expectBin("model_update.adapted_curve", msg.adapted_curve, msg.n_points);
     case "round_upload":
       expectBin("round_upload.states", msg.states, msg.n_ticks * msg.n_sheep * STATE_STRIDE);
       return expectBin("round_upload.inputs", msg.inputs, msg.n_ticks * INPUT_STRIDE);

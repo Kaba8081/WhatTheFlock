@@ -8,6 +8,10 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
 
+class SheepIdx(RootModel[int]):
+    root: Annotated[int, Field(ge=0, le=65535)]
+
+
 class Hello(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -53,6 +57,10 @@ class ServerError(BaseModel):
     fatal: bool
 
 
+class AiGuessTick(RootModel[int]):
+    root: Annotated[int, Field(ge=0)]
+
+
 class RoundStart(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -66,6 +74,12 @@ class RoundStart(BaseModel):
     max_ticks: Annotated[int, Field(ge=0, le=4294967295)]
     guesser_mode: Literal["human", "random", "pretrained", "dynamic"]
     human_idx: Annotated[int | None, Field(ge=0, le=65535)]
+    ai_guess_ticks: Annotated[
+        list[AiGuessTick] | None,
+        Field(
+            description="ticks at which the AI will guess this round. Absent = not announced"
+        ),
+    ] = None
 
 
 class State(BaseModel):
@@ -127,6 +141,42 @@ class AiGuess(BaseModel):
     final: Annotated[
         bool, Field(description="true = this is the AI's committed guess for the round")
     ]
+    pick: Annotated[
+        SheepIdx | None,
+        Field(
+            description="the sheep the AI tries at this tick. Absent or null = a belief update only, no guess"
+        ),
+    ] = None
+
+
+class ModelUpdate(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["model_update"] = "model_update"
+    round_no: Annotated[int, Field(ge=0)]
+    hidden: Annotated[int, Field(ge=1)]
+    n_points: Annotated[int, Field(ge=1)]
+    weight_delta: Annotated[
+        bytes, Field(description="msgpack bin: packed little-endian float32 values.")
+    ]
+    base_curve: Annotated[
+        bytes, Field(description="msgpack bin: packed little-endian float32 values.")
+    ]
+    adapted_curve: Annotated[
+        bytes, Field(description="msgpack bin: packed little-endian float32 values.")
+    ]
+    base_loss: float
+    adapter_loss: float
+    gain: Annotated[
+        float | None,
+        Field(
+            description="previous adapter vs base on this round, null after the first round"
+        ),
+    ]
+    next: Annotated[
+        Literal["adapter", "base"], Field(description="head the next round plays")
+    ]
 
 
 class RoundEnd(BaseModel):
@@ -162,6 +212,12 @@ class RoundUpload(BaseModel):
     bot: Annotated[str | None, Field(description="datagen bot name, null for live")] = (
         None
     )
+    guesser_mode: Annotated[
+        Literal["human", "random", "pretrained", "dynamic"] | None,
+        Field(
+            description="live: the guesser the round was played against. Absent or null for datagen"
+        ),
+    ] = None
     match_id: str
     round_no: Annotated[int, Field(ge=0)]
     seed: Annotated[int, Field(ge=0, le=4294967295)]
@@ -191,6 +247,7 @@ class SheepProtocol(
         | RoundStart
         | AiGuess
         | RoundEnd
+        | ModelUpdate
     ]
 ):
     root: Annotated[
@@ -204,6 +261,7 @@ class SheepProtocol(
         | ServerError
         | RoundStart
         | AiGuess
-        | RoundEnd,
+        | RoundEnd
+        | ModelUpdate,
         Field(title="SheepProtocol"),
     ]

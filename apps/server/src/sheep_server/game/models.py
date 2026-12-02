@@ -7,6 +7,8 @@ from uuid import uuid4
 import numpy as np
 from sheep_protocol import TICK_HZ, RoundEnd, RoundStart, Welcome
 
+from sheep_server import settings
+
 Role = Literal["sheep", "guesser"]
 GuesserMode = Literal["human", "random", "pretrained", "dynamic"]
 
@@ -44,6 +46,7 @@ class Round:
             max_ticks=self.max_ticks,
             guesser_mode=self.guesser_mode,
             human_idx=self.human_idx if role == "sheep" else None,
+            ai_guess_ticks=settings.guess_ticks(self.max_ticks),
         )
 
 

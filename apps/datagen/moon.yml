@@ -1,0 +1,23 @@
+language: typescript
+layer: application
+dependsOn: ["sim", "protocol", "client"]
+
+tasks:
+  # Pass options after --, e.g. moon run datagen:generate -- --matches 20 --real ../../data/uploads/
+  # For a list of options see ./src/main.ts
+  generate:
+    command: bun run generate
+    inputs: ["src/**/*"]
+    options:
+      cache: false
+  # plays against a running server, e.g. moon run datagen:play -- --bot wander --rounds 50 --mode pretrained
+  play:
+    command: bun run play
+    options:
+      cache: false
+  test:
+    command: bun run test
+    inputs: ["src/**/*", "test/**/*"]
+  typecheck:
+    command: bun run typecheck
+    inputs: ["src/**/*", "test/**/*"]

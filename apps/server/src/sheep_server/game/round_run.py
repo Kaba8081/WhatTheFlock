@@ -1,5 +1,5 @@
 """
-Stream rules for one live round: tick order, input, timeout, and the random AI guesser.
+Stream rules for one live round: tick order, input, timeout, and the AI guesser.
 """
 
 import random
@@ -9,7 +9,7 @@ import numpy as np
 from sheep_protocol import AiGuess, Inputs, RoundEnd, State, make_ai_guess, state_array
 
 from sheep_server import settings
-from .guesser import RandomGuesser
+from .guesser import Guesser, RandomGuesser
 from .models import Round
 
 
@@ -22,8 +22,9 @@ class RoundRun:
     Ticks run 0..max_ticks-1. The client sends one `state` per tick, in order,
     and `inputs` batches that cover every tick exactly once, also in order.
 
-    Every `guess_every` ticks the AI picks a sheep it has not tried yet.
+    At `settings.guess_ticks` the AI picks a sheep it has not tried yet: every `guess_every` ticks, at most `max_guesses` times.
     A pick of `human_idx` ends the round with reason "guess".
+    Every `preview_every` ticks in between it sends what it believes without guessing.
     """
 
     def __init__(
@@ -31,16 +32,18 @@ class RoundRun:
         rnd: Round,
         guess_every: int | None = None,
         rng: random.Random | None = None,
-        guesser: RandomGuesser | None = None,
+        guesser: Guesser | None = None,
+        max_guesses: int | None = None,
+        preview_every: int | None = None,
     ) -> None:
         self.rnd = rnd
-        self.guess_every = guess_every or settings.AI_GUESS_TICKS
+        self.guess_ticks = set(settings.guess_ticks(rnd.max_ticks, guess_every, max_guesses))
+        self.preview_every = preview_every or settings.AI_PREVIEW_TICKS
         self.guesser = guesser or RandomGuesser(rng)
         self.guesser.start_round(rnd.n_sheep)
         self.states = np.empty(
             (rnd.max_ticks, rnd.n_sheep, 4), np.float32
         )  # [tick, sheep, x y vx vy]
-        self.untried = list(range(rnd.n_sheep))  # sheep the AI has not picked yet
         self.next_state = 0  # tick the next `state` frame must carry
         self.next_input = 0  # first tick not yet covered by `inputs`
 
@@ -59,10 +62,12 @@ class RoundRun:
         self.next_state += 1
 
         out: list[AiGuess | RoundEnd] = []
-        if msg.tick > 0 and msg.tick % self.guess_every == 0:
+        if msg.tick in self.guess_ticks:
             out = self._ai_pick(msg.tick)
             if isinstance(out[-1], RoundEnd):
                 return out  # found the human: skip the timeout checks
+        elif msg.tick > 0 and msg.tick % self.preview_every == 0:
+            out = [make_ai_guess(msg.tick, self.guesser.belief(self.states[: msg.tick + 1]))]
 
         if self.next_state < self.rnd.max_ticks:
             return out
@@ -90,11 +95,9 @@ class RoundRun:
         return self._end("abort")
 
     def _ai_pick(self, tick: int) -> list[AiGuess | RoundEnd]:
-        idx = self.guesser.pick()
+        idx, probs = self.guesser.pick(self.states[: tick + 1])
         hit = idx == self.rnd.human_idx
-        probs = np.zeros(self.rnd.n_sheep, np.float32)
-        probs[idx] = 1.0
-        out: list[AiGuess | RoundEnd] = [make_ai_guess(tick, probs, final=hit)]
+        out: list[AiGuess | RoundEnd] = [make_ai_guess(tick, probs, final=hit, pick=idx)]
         if hit:
             out.append(self._end("guess", ai_guess=idx))
         return out

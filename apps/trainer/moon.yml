@@ -1,0 +1,21 @@
+language: python
+layer: application
+dependsOn: ["protocol", "ml"]
+
+# pass options after --, e.g. moon run trainer:train -- --data data/datasets/run1 --epochs 8
+tasks:
+  lab:
+    command: uv run --inexact jupyter lab notebooks
+    options:
+      cache: false
+  train:
+    command: uv run --inexact train
+    options:
+      cache: false
+  evaluate:
+    command: uv run --inexact evaluate
+    options:
+      cache: false
+  test:
+    command: uv run --inexact pytest -q
+    inputs: ["src/**/*", "tests/**/*", "/packages/ml/src/**/*"]

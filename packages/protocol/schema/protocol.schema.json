@@ -119,6 +119,11 @@
           "type": ["integer", "null"],
           "minimum": 0,
           "maximum": 65535
+        },
+        "ai_guess_ticks": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0 },
+          "description": "ticks at which the AI will guess this round. Absent = not announced"
         }
       }
     },
@@ -194,7 +199,31 @@
         "final": {
           "type": "boolean",
           "description": "true = this is the AI's committed guess for the round"
+        },
+        "pick": {
+          "anyOf": [{ "$ref": "#/$defs/SheepIdx" }, { "type": "null" }],
+          "description": "the sheep the AI tries at this tick. Absent or null = a belief update only, no guess"
         }
+      }
+    },
+
+    "ModelUpdate": {
+      "description": "Server -> sheep client, dynamic mode only, after round_end. How the adapter changed after this round. weight_delta = f32le[hidden, hidden], change of the head's first layer against the base model. base_curve, adapted_curve = f32le[n_points], probability of the human sheep every 10 ticks of the round under the base and the adapted head.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "round_no", "hidden", "n_points", "weight_delta", "base_curve", "adapted_curve", "base_loss", "adapter_loss", "gain", "next"],
+      "properties": {
+        "type": { "const": "model_update" },
+        "round_no": { "type": "integer", "minimum": 0 },
+        "hidden": { "type": "integer", "minimum": 1 },
+        "n_points": { "type": "integer", "minimum": 1 },
+        "weight_delta": { "$ref": "#/$defs/F32Bin", "x-layout": "f32le[hidden, hidden]" },
+        "base_curve": { "$ref": "#/$defs/F32Bin", "x-layout": "f32le[n_points]" },
+        "adapted_curve": { "$ref": "#/$defs/F32Bin", "x-layout": "f32le[n_points]" },
+        "base_loss": { "type": "number" },
+        "adapter_loss": { "type": "number" },
+        "gain": { "type": ["number", "null"], "description": "previous adapter vs base on this round, null after the first round" },
+        "next": { "type": "string", "enum": ["adapter", "base"], "description": "head the next round plays" }
       }
     },
 
@@ -270,6 +299,10 @@
           "anyOf": [{ "type": "string" }, { "type": "null" }],
           "description": "datagen bot name, null for live"
         },
+        "guesser_mode": {
+          "anyOf": [{ "$ref": "#/$defs/GuesserMode" }, { "type": "null" }],
+          "description": "live: the guesser the round was played against. Absent or null for datagen"
+        },
         "match_id": { "type": "string" },
         "round_no": { "type": "integer", "minimum": 0 },
         "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
@@ -309,7 +342,8 @@
         { "$ref": "#/$defs/RoundStart" },
         { "$ref": "#/$defs/State" },
         { "$ref": "#/$defs/AiGuess" },
-        { "$ref": "#/$defs/RoundEnd" }
+        { "$ref": "#/$defs/RoundEnd" },
+        { "$ref": "#/$defs/ModelUpdate" }
       ]
     }
   }

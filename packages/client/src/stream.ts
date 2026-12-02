@@ -1,5 +1,4 @@
 import { INPUT_STRIDE } from "@sheep/protocol";
-import type { Intent } from "@sheep/sim";
 
 /** Ticks per `inputs` frame. */
 export const INPUT_BATCH = 10;
@@ -32,7 +31,7 @@ export class RoundStream {
     this.buf = new Float32Array(batch * INPUT_STRIDE);
   }
 
-  push(tick: number, state: Float32Array, intent: Intent): void {
+  push(tick: number, state: Float32Array, intent: { mx: number; my: number }): void {
     this.buf[this.filled * INPUT_STRIDE] = intent.mx;
     this.buf[this.filled * INPUT_STRIDE + 1] = intent.my;
     this.filled++;

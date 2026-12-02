@@ -20,6 +20,7 @@ from .generated.messages import (
     Guess,
     Hello,
     Inputs,
+    ModelUpdate,
     PlayAgain,
     RoundEnd,
     RoundStart,
@@ -32,7 +33,7 @@ from .generated.messages import (
 F32LE = np.dtype("<f4")
 
 ClientMessage = Hello | State | Inputs | Guess | PlayAgain
-ServerMessage = Welcome | ServerError | RoundStart | State | AiGuess | RoundEnd
+ServerMessage = Welcome | ServerError | RoundStart | State | AiGuess | RoundEnd | ModelUpdate
 AnyMessage = ClientMessage | ServerMessage | RoundUpload
 
 CLIENT_TYPES: Mapping[str, type[BaseModel]] = {
@@ -40,7 +41,7 @@ CLIENT_TYPES: Mapping[str, type[BaseModel]] = {
 }
 SERVER_TYPES: Mapping[str, type[BaseModel]] = {
     "welcome": Welcome, "error": ServerError, "round_start": RoundStart,
-    "state": State, "ai_guess": AiGuess, "round_end": RoundEnd,
+    "state": State, "ai_guess": AiGuess, "round_end": RoundEnd, "model_update": ModelUpdate,
 }
 ALL_TYPES: Mapping[str, type[BaseModel]] = {**CLIENT_TYPES, **SERVER_TYPES, "round_upload": RoundUpload}
 
@@ -119,6 +120,10 @@ def _check_layout(msg: BaseModel) -> None:
             _expect_bin("inputs.data", msg.data, msg.count * INPUT_STRIDE)
         case AiGuess():
             _expect_bin("ai_guess.probs", msg.probs, msg.n_sheep)
+        case ModelUpdate():
+            _expect_bin("model_update.weight_delta", msg.weight_delta, msg.hidden * msg.hidden)
+            _expect_bin("model_update.base_curve", msg.base_curve, msg.n_points)
+            _expect_bin("model_update.adapted_curve", msg.adapted_curve, msg.n_points)
         case RoundUpload():
             _expect_bin("round_upload.states", msg.states, msg.n_ticks * msg.n_sheep * STATE_STRIDE)
             _expect_bin("round_upload.inputs", msg.inputs, msg.n_ticks * INPUT_STRIDE)
@@ -131,8 +136,8 @@ def make_state(tick: int, sheep: np.ndarray) -> State:
     return State(tick=tick, n_sheep=sheep.shape[0], data=f32_to_bin(sheep))
 
 
-def make_ai_guess(tick: int, probs: np.ndarray, final: bool = False) -> AiGuess:
-    return AiGuess(tick=tick, n_sheep=probs.shape[0], probs=f32_to_bin(probs), final=final)
+def make_ai_guess(tick: int, probs: np.ndarray, final: bool = False, pick: int | None = None) -> AiGuess:
+    return AiGuess(tick=tick, n_sheep=probs.shape[0], probs=f32_to_bin(probs), final=final, pick=pick)
 
 
 def state_array(m: State) -> np.ndarray:

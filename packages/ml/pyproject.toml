@@ -1,0 +1,51 @@
+[project]
+name = "sheep-ml"
+version = "0.1.0"
+description = "Guesser model, features and game rules shared by the server and the trainer"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.0",
+    "sheep-protocol",
+]
+
+# pick exactly one torch build with uv sync --all-packages --extra cpu or cuda or legacy-cuda
+[project.optional-dependencies]
+cpu = ["torch>=2.5"]
+cuda = ["torch>=2.5"]  # rtx 20 series and newer
+legacy-cuda = ["torch>=2.5"]  # gtx 10 series, the cuda 13 builds dropped pascal
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["uv_build>=0.12.21,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+conflicts = [
+    [{ extra = "cpu" }, { extra = "cuda" }, { extra = "legacy-cuda" }],
+]
+
+[tool.uv.sources]
+sheep-protocol = { workspace = true }
+torch = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu130", extra = "cuda" },
+    { index = "pytorch-cu126", extra = "legacy-cuda" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true

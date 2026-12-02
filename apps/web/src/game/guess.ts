@@ -1,9 +1,6 @@
-import { aiProbs, type AiGuess } from "@sheep/protocol";
-
-/** Index of the sheep an `ai_guess` points at: the largest probability. */
-export function pickedSheep(m: AiGuess): number {
-  const p = aiProbs(m);
+/** Index of the largest value. */
+export function mostLikely(probs: Float32Array): number {
   let best = 0;
-  for (let i = 1; i < p.length; i++) if (p[i] > p[best]) best = i;
+  for (let i = 1; i < probs.length; i++) if (probs[i] > probs[best]) best = i;
   return best;
 }

@@ -59,6 +59,7 @@ class PlayedRounds:
             "seed": rnd.seed,
             "n_sheep": rnd.n_sheep,
             "human_idx": rnd.human_idx,
+            "guesser_mode": rnd.guesser_mode,
             "n_ticks": end.end_tick,
         }
         for name, want in expected.items():

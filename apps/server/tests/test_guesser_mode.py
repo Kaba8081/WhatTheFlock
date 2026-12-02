@@ -10,7 +10,10 @@ def test_default_is_random():
 
 
 @pytest.mark.parametrize("mode", ["pretrained", "dynamic", "human"])
-def test_unavailable_mode_plays_random_and_says_so(mode):
+def test_unavailable_mode_plays_random_and_says_so(mode, monkeypatch):
+    from sheep_server.game import guesser
+
+    monkeypatch.setattr(guesser, "GUESSERS", {"random": guesser.RandomGuesser})
     m = Match()
     m.request_guesser(mode)
     assert m.next_round().guesser_mode == "random"

@@ -6,7 +6,7 @@ export type Role = "sheep" | "guesser";
 export type GuesserMode = "human" | "random" | "pretrained" | "dynamic";
 export type Tick = number;
 export type SheepIdx = number;
-export type ServerMessage = Welcome | ServerError | RoundStart | State | AiGuess | RoundEnd;
+export type ServerMessage = Welcome | ServerError | RoundStart | State | AiGuess | RoundEnd | ModelUpdate;
 export type ErrorCode = "protocol_mismatch" | "sim_mismatch" | "bad_message" | "room_full" | "not_found" | "internal";
 export type EndReason = "guess" | "timeout" | "abort";
 export type GuessBy = "human" | "ai";
@@ -99,6 +99,10 @@ export interface RoundStart {
   max_ticks: Tick;
   guesser_mode: GuesserMode;
   human_idx: number | null;
+  /**
+   * ticks at which the AI will guess this round. Absent = not announced
+   */
+  ai_guess_ticks?: number[];
 }
 /**
  * Server -> clients. Current AI belief. probs = f32le[n_sheep], sums to ~1.
@@ -115,6 +119,10 @@ export interface AiGuess {
    * true = this is the AI's committed guess for the round
    */
   final: boolean;
+  /**
+   * the sheep the AI tries at this tick. Absent or null = a belief update only, no guess
+   */
+  pick?: SheepIdx | null;
 }
 /**
  * Server -> clients. Reveals the label.
@@ -129,6 +137,37 @@ export interface RoundEnd {
   ai_guess: number | null;
 }
 /**
+ * Server -> sheep client, dynamic mode only, after round_end. How the adapter changed after this round. weight_delta = f32le[hidden, hidden], change of the head's first layer against the base model. base_curve, adapted_curve = f32le[n_points], probability of the human sheep every 10 ticks of the round under the base and the adapted head.
+ */
+export interface ModelUpdate {
+  type: "model_update";
+  round_no: number;
+  hidden: number;
+  n_points: number;
+  /**
+   * msgpack bin: packed little-endian float32 values.
+   */
+  weight_delta: Uint8Array;
+  /**
+   * msgpack bin: packed little-endian float32 values.
+   */
+  base_curve: Uint8Array;
+  /**
+   * msgpack bin: packed little-endian float32 values.
+   */
+  adapted_curve: Uint8Array;
+  base_loss: number;
+  adapter_loss: number;
+  /**
+   * previous adapter vs base on this round, null after the first round
+   */
+  gain: number | null;
+  /**
+   * head the next round plays
+   */
+  next: "adapter" | "base";
+}
+/**
  * A complete round in one msgpack document (.msgpack file or HTTP body). Written by apps/datagen; the server builds the same shape from the live stream. states = f32le[n_ticks, n_sheep, STATE_STRIDE]; inputs = f32le[n_ticks, INPUT_STRIDE].
  */
 export interface RoundUpload {
@@ -140,6 +179,10 @@ export interface RoundUpload {
    * datagen bot name, null for live
    */
   bot?: string | null;
+  /**
+   * live: the guesser the round was played against. Absent or null for datagen
+   */
+  guesser_mode?: GuesserMode | null;
   match_id: string;
   round_no: number;
   seed: number;

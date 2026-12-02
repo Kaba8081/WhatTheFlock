@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARENA_H, ARENA_W, DT, MAX_ACCEL, MAX_SPEED, SIM_VERSION, Sim, type Intent } from "../src";
+import { ARENA_H, ARENA_W, DT, MAX_ACCEL, SIM_VERSION, SPEED, Sim, type Intent } from "../src";
 
 const N = 30;
 const HUMAN = 7;
@@ -48,7 +48,7 @@ describe("determinism", () => {
   // If this fails you changed movement rules or constants. Bump SIM_VERSION, then update both values.
   it("matches the golden hash for SIM_VERSION", () => {
     const hash = hashStates(run(new Sim(12345, N, HUMAN), 400));
-    expect({ version: SIM_VERSION, hash }).toEqual({ version: 1, hash: "962e3792" });
+    expect({ version: SIM_VERSION, hash }).toEqual({ version: 3, hash: "bd85326a" });
   });
 });
 
@@ -71,7 +71,7 @@ describe("movement limits", () => {
 
         const speed = Math.hypot(vx, vy);
         const pspeed = Math.hypot(pvx, pvy);
-        expect(speed).toBeLessThanOrEqual(MAX_SPEED + 1e-3);
+        expect(speed).toBeLessThanOrEqual(SPEED + 1e-3);
 
         // A wall zeroes the velocity component into it. That is a collision, not steering.
         const touching = x === 0 || x === ARENA_W || y === 0 || y === ARENA_H;
@@ -83,6 +83,28 @@ describe("movement limits", () => {
       }
       prev = cur;
     }
+  });
+
+  // Human and AI sheep have the same control: go at SPEED or stop. Only the acceleration ramp lies between.
+  it("every sheep at a steady speed is either stopped or at SPEED", () => {
+    const atWall = (s: Float32Array, o: number) =>
+      s[o] === 0 || s[o] === ARENA_W || s[o + 1] === 0 || s[o + 1] === ARENA_H;
+    const sim = new Sim(5, N, HUMAN);
+    let prev = sim.state;
+    let steady = 0;
+    for (let t = 0; t < 600; t++) {
+      const cur = sim.step(script(t));
+      for (let i = 0; i < N; i++) {
+        const o = i * 4;
+        if (atWall(prev, o) || atWall(cur, o)) continue; // a wall zeroes a component: a collision, not control
+        const speed = Math.hypot(cur[o + 2], cur[o + 3]);
+        if (Math.abs(speed - Math.hypot(prev[o + 2], prev[o + 3])) > 1e-3) continue; // ramping
+        steady++;
+        expect(Math.min(speed, Math.abs(speed - SPEED))).toBeLessThan(1e-3);
+      }
+      prev = cur;
+    }
+    expect(steady).toBeGreaterThan(N * 300); // grazing sheep ramp up and down more often
   });
 
   it("held keys move the human along that direction at top speed", () => {

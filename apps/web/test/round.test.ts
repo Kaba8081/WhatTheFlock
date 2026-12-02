@@ -21,7 +21,7 @@ const endAt = (end_tick: number, reason: RoundEnd["reason"] = "timeout"): RoundE
 const guess = (tick: number, idx: number): AiGuess => {
   const probs = new Float32Array(N);
   probs[idx] = 1;
-  return { type: "ai_guess", tick, n_sheep: N, probs: f32ToBin(probs), final: false };
+  return { type: "ai_guess", tick, n_sheep: N, probs: f32ToBin(probs), final: false, pick: idx };
 };
 
 /** Plays `ticks` ticks of keyboard-like intents, with the Bot from tick `botFrom` on. */
@@ -90,6 +90,7 @@ describe("RoundRecorder", () => {
   it("keeps the AI's guesses inside the round", () => {
     const rec = play(60);
     rec.recordGuess(guess(20, 4));
+    rec.recordGuess({ ...guess(30, 7), pick: null }); // a belief update, not a guess
     rec.recordGuess(guess(40, HUMAN));
     const all = [{ tick: 20, sheep_idx: 4, by: "ai" }, { tick: 40, sheep_idx: HUMAN, by: "ai" }];
     expect(rec.toUpload(endAt(41, "guess"))!.guesses).toEqual(all);
