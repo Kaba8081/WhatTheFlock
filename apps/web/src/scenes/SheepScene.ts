@@ -139,7 +139,11 @@ export class SheepScene extends Phaser.Scene {
   /** One fixed 20 Hz step. The only place the sim advances. */
   private tick(): void {
     const tick = this.sim.tick;
-    if (this.ended || tick >= this.round.max_ticks) return;
+    if (this.ended || tick >= this.round.max_ticks) {
+      // the sim stopped: drawing prev -> state again every tick would replay the last step forever
+      this.prev = this.sim.state;
+      return;
+    }
     const state = this.sim.state;
     const intent = this.driver.intent(tick, state, this.humanIdx);
     this.stream.push(tick, state, intent);
