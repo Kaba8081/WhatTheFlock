@@ -1,0 +1,8 @@
+{
+  "name": "whattheflock",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ]
+}

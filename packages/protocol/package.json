@@ -1,0 +1,26 @@
+{
+  "name": "@sheep/protocol",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./ts/src/index.ts"
+  },
+  "scripts": {
+    "codegen": "node scripts/codegen.mjs && uv run --project py datamodel-codegen --input schema/protocol.schema.json --input-file-type jsonschema --output py/src/sheep_protocol/generated/messages.py --output-model-type pydantic_v2.BaseModel --use-annotated --collapse-root-models --use-double-quotes --enum-field-as-literal all --use-one-literal-as-default --disable-timestamp --formatters builtin --target-python-version 3.12",
+    "fixtures": "uv run --directory py python -m tests.samples && bun run fixtures:ts",
+    "fixtures:ts": "tsx scripts/write-fixtures.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@msgpack/msgpack": "^3.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "json-schema-to-typescript": "^15.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}

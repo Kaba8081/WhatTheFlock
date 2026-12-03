@@ -1,0 +1,18 @@
+language: typescript
+layer: application
+dependsOn: ['protocol', 'sim', 'client']
+
+tasks:
+  dev:
+    command: bun run dev
+    preset: server
+  build:
+    command: bun run build
+    inputs: ['src/**/*', 'index.html', 'vite.config.ts', 'tsconfig.json']
+    outputs: ['dist']
+  typecheck:
+    command: bun run typecheck
+    inputs: ['src/**/*', 'test/**/*', 'tsconfig.json']
+  test:
+    command: bun run test
+    inputs: ['src/**/*', 'test/**/*', 'vite.config.ts']

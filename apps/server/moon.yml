@@ -1,0 +1,17 @@
+language: python
+layer: application
+dependsOn: ["protocol", "ml"]
+tasks:
+  dev:
+    command: uv run --inexact uvicorn sheep_server.main:app --reload
+  test:
+    command: uv run --inexact pytest
+    inputs:
+      [
+        "src/**/*",
+        "tests/**/*",
+        "config.yaml",
+        "pyproject.toml",
+        "/uv.lock",
+        "/packages/protocol/py/src/**/*",
+      ]

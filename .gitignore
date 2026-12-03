@@ -1,0 +1,39 @@
+# moon
+.moon/cache/
+.moon/docker/
+
+# env
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# Node / bun (toolchain is configured in .moon/toolchain.yml)
+node_modules/
+*.tsbuildinfo
+
+# graphify
+graphify-out/
+
+# datasets, recorded rounds and trained models (never committed)
+data/
+models/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+*.swp

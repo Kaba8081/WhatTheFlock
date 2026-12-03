@@ -1,0 +1,34 @@
+language: typescript
+layer: library
+tags: ['contract']
+
+tasks:
+  codegen:
+    command: bun run codegen
+    inputs: ['schema/**/*', 'scripts/codegen.mjs', 'package.json']
+    outputs:
+      - 'ts/src/generated/**/*'
+      - 'py/src/sheep_protocol/generated/**/*'
+
+  fixtures:
+    command: bun run fixtures
+    deps: ['~:codegen']
+    inputs: ['fixtures/samples.json', 'ts/src/**/*', 'py/src/**/*']
+    outputs: ['fixtures/py/**/*', 'fixtures/ts/**/*']
+
+  test-ts:
+    command: bun run test
+    deps: ['~:fixtures']
+  test-py:
+    command: uv run --directory py pytest -q
+    deps: ['~:fixtures']
+  typecheck:
+    command: bun run typecheck
+    deps: ['~:codegen']
+
+  # CI: fails if someone edited the schema without regenerating, or hand-edited generated code.
+  check-drift:
+    command: git diff --exit-code -- ts/src/generated py/src/sheep_protocol/generated
+    deps: ['~:codegen']
+    options:
+      cache: false

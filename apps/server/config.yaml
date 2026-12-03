@@ -1,0 +1,8 @@
+# Server turnables. Read once at startup by sheep_server/settings.py
+ROUND_S: 60 # round length in seconds. max_ticks = ROUND_S * TICK_HZ
+N_SHEEP: 30 # flock size, 2..1024
+WATCHDOG_S: 5 # abort the round if the sheep client sends nothing for this long
+AI_GUESS_S: 15 # the ai guesses one sheep every this many seconds
+AI_MAX_GUESSES: 3 # guesses per round, the player wins by surviving all of them
+AI_PREVIEW_S: 0.5 # the ai sends what it believes this often, the player sees it live
+MODEL_DIR: models/latest # pretrained and dynamic guessers, made by trainer:train, relative to the repo root
